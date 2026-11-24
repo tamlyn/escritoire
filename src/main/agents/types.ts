@@ -53,9 +53,16 @@ export const rewarmPrompt = 'Rewarm the prompt cache. Reply only with "Ready". D
  */
 export interface AgentRun {
   /**
-   * The session manager holds messages until a turn ends, but the agent may
-   * start a turn of its own (when a background task finishes, say), so a
-   * message arriving during one is queued for the agent to pick up.
+   * Whether a message sent while one of the agent's tools runs joins the turn
+   * when the tool finishes. If so, the session manager hands queued messages
+   * over then, rather than holding them until the turn ends.
+   */
+  readonly takesMessagesMidTurn: boolean
+  /**
+   * The session manager holds messages until a turn ends (or, for an agent
+   * that takes them mid-turn, until a tool runs), but the agent may start a
+   * turn of its own (when a background task finishes, say), so a message
+   * arriving during one is queued for the agent to pick up.
    */
   send(input: UserInput): void
   interrupt(): Promise<void>

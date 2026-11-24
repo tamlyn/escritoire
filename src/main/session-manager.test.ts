@@ -30,6 +30,7 @@ function fakeAdapter(history: Item[] = []) {
       const run = { options, emit, sent: [] as string[], settings: [] as SessionSettings[], refuseSettings: false, usageRefreshes: 0, rewarms: 0 }
       runs.push(run)
       return {
+        takesMessagesMidTurn: true,
         send: (input) => {
           run.sent.push(input.text)
           emit({ type: 'statusChanged', status: 'working' })
@@ -626,6 +627,38 @@ describe('SessionManager', () => {
     runs[0]!.emit({ type: 'statusChanged', status: 'errored', error: 'Claude Code exited.' })
     expect(runs[1]!.sent).toEqual(['Fourth'])
     expect(await queued()).toEqual([])
+  })
+
+  it('hands queued messages over while a tool runs, for the agent to add to the turn', async () => {
+    const { manager, runs } = await setup()
+    const pointer = await manager.createSession('p1', 'claude')
+    await manager.openSession('p1', pointer)
+    const tool = (status: 'running' | 'completed', parentId?: string): AgentEvent => ({
+      type: 'itemUpserted',
+      item: { kind: 'toolCall', id: parentId ? 'sub' : 'bash', ...(parentId ? { parentId } : {}), status, title: 'Bash', view: { type: 'generic', name: 'Bash', input: '' } },
+    })
+    manager.sendMessage(pointer, say('First'))
+    manager.sendMessage(pointer, say('Second'))
+    manager.sendMessage(pointer, say('Third'))
+    const queued = () => manager.openSession('p1', pointer).then(({ view }) => view.queued)
+    const [second] = await queued()
+    manager.setQueuedMessageHeld(pointer, second!.id, true)
+
+    // A subagent's tool isn't one the turn waits on, and a held message keeps what follows it.
+    runs[0]!.emit(tool('running', 'agent'))
+    runs[0]!.emit(tool('running'))
+    expect(runs[0]!.sent).toEqual(['First'])
+    manager.setQueuedMessageHeld(pointer, second!.id, false)
+    expect(runs[0]!.sent).toEqual(['First', 'Second', 'Third'])
+
+    manager.sendMessage(pointer, say('Fourth'))
+    expect(runs[0]!.sent).toEqual(['First', 'Second', 'Third', 'Fourth'])
+
+    runs[0]!.emit(tool('completed'))
+    manager.sendMessage(pointer, say('Fifth'))
+    expect(runs[0]!.sent).toHaveLength(4)
+    runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
+    expect(runs[0]!.sent.at(-1)).toBe('Fifth')
   })
 
   it('continues in the mode the agent switched to', async () => {

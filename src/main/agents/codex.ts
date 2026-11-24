@@ -250,6 +250,7 @@ export function codexItem(item: ThreadItem): Item {
 }
 
 class CodexRun implements AgentRun {
+  readonly takesMessagesMidTurn = false
   private rpc: CodexRpc
   private ready: Promise<unknown>
   private closed = false

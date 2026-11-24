@@ -229,6 +229,8 @@ type SideQuestions = { askSideQuestion(question: string): Promise<unknown> }
  * fails or when Claude Code exits; the session starts a new run to continue.
  */
 class ClaudeRun implements AgentRun {
+  // Claude Code adds a message waiting in its queue to the turn between tool rounds.
+  readonly takesMessagesMidTurn = true
   private readonly input = new AsyncQueue<SDKUserMessage>()
   private query: Query | undefined
   /** Settles once the query exists, or with nothing if the run ended first. */
@@ -365,7 +367,7 @@ class ClaudeRun implements AgentRun {
       this.markStarted(this.query)
       void this.refreshUsage()
       for await (const message of this.query) {
-        // A message queued during a turn becomes a turn of its own after the result.
+        // A message that arrives after a turn's last tool round becomes a turn of its own after the result.
         if (activityTypes.has(message.type)) this.setWorking(true)
         if (isApiError(message as Message)) this.errorShown = true
         for (const event of this.transcript.map(message)) this.emit(event)

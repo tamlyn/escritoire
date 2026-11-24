@@ -45,6 +45,8 @@ type Session = {
   visible: boolean
   /** Until the first queued message's time comes. */
   waiting?: ReturnType<typeof setTimeout>
+  /** The current turn's tool calls still running, not counting subagents'. */
+  runningTools: Set<string>
 }
 
 export type SessionManagerDeps = {
@@ -198,8 +200,9 @@ export class SessionManager {
   }
 
   /**
-   * Sends the message, or during a turn queues it until the turn ends. Queued
-   * here rather than by the agent, so the user can see, edit and cancel it.
+   * Sends the message, or during a turn queues it until it can go (see
+   * `sendQueued`). Queued here rather than by the agent, so the user can see,
+   * edit and cancel it.
    */
   sendMessage(pointer: SessionPointer, input: UserInput): void {
     const session = this.get(pointer)
@@ -208,6 +211,7 @@ export class SessionManager {
     // A message left in the queue is being edited, and this one goes after it.
     if (session.view.status === 'working' || session.view.queued.length > 0) {
       this.setQueue(session, [...session.view.queued, { ...input, id: randomUUID() }])
+      this.sendQueued(session)
     } else {
       this.dispatch(session, input)
     }
@@ -226,7 +230,7 @@ export class SessionManager {
   scheduleMessage(pointer: SessionPointer, input: UserInput, sendAt: number): void {
     const session = this.get(pointer)
     this.setQueue(session, [...session.view.queued, { ...input, id: randomUUID(), sendAt }])
-    if (session.view.status !== 'working') this.sendQueued(session)
+    this.sendQueued(session)
   }
 
   /**
@@ -302,7 +306,7 @@ export class SessionManager {
     const session = this.get(pointer)
     this.setQueue(session, session.view.queued.filter((message) => message.id !== id))
     // Messages sent while it waited for its time were queued behind it.
-    if (session.view.status !== 'working') this.sendQueued(session)
+    this.sendQueued(session)
   }
 
   /** Keeps a message from being sent while a client edits it, so the edit can't arrive too late. */
@@ -313,28 +317,38 @@ export class SessionManager {
     }
     this.heldMessages.delete(id)
     const session = this.following(pointer)
-    if (session && session.view.status !== 'working') this.sendQueued(session)
+    if (session) this.sendQueued(session)
   }
 
   private setQueue(session: Session, queued: QueuedMessage[]): void {
     this.apply(session, { type: 'queueChanged', queued })
   }
 
-  /** Whatever ended the turn, including an interruption or a failure, the next queued message goes. */
+  /**
+   * Sends what's next in the queue if it can go. Once the turn ends (whatever
+   * ended it, including an interruption or a failure) the next message goes as
+   * a turn of its own. An agent that takes messages mid-turn is given every
+   * message that's ready while one of its tools runs, to add to the turn when
+   * the tool finishes, as Claude Code's CLI does. The rest wait for the turn to end.
+   */
   private sendQueued(session: Session): void {
-    const [next, ...rest] = session.view.queued
-    if (!next || this.heldMessages.has(next.id)) return
-    const wait = (next.sendAt ?? 0) - this.now()
-    if (wait > 0) {
-      // Checked at least each minute, since a timer stands still while the computer sleeps.
-      clearTimeout(session.waiting)
-      session.waiting = setTimeout(() => {
-        if (this.sessions.get(session.pointer.agentSessionId) === session && session.view.status !== 'working') this.sendQueued(session)
-      }, Math.min(wait, 60_000))
-      return
-    }
-    this.setQueue(session, rest)
-    this.dispatch(session, { text: next.text, images: next.images })
+    const midTurn = session.view.status === 'working'
+    if (midTurn && !(session.run?.takesMessagesMidTurn && session.runningTools.size > 0)) return
+    do {
+      const [next, ...rest] = session.view.queued
+      if (!next || this.heldMessages.has(next.id)) return
+      const wait = (next.sendAt ?? 0) - this.now()
+      if (wait > 0) {
+        // Checked at least each minute, since a timer stands still while the computer sleeps.
+        clearTimeout(session.waiting)
+        session.waiting = setTimeout(() => {
+          if (this.sessions.get(session.pointer.agentSessionId) === session) this.sendQueued(session)
+        }, Math.min(wait, 60_000))
+        return
+      }
+      this.setQueue(session, rest)
+      this.dispatch(session, { text: next.text, images: next.images })
+    } while (midTurn)
   }
 
   private dispatch(session: Session, input: UserInput): void {
@@ -516,6 +530,16 @@ export class SessionManager {
       }
       // A failed run has ended itself; the next message starts a new one.
       if (event.status === 'errored') session.run = undefined
+      // An interrupted turn leaves its tools without results.
+      if (event.status !== 'working') session.runningTools.clear()
+    }
+    if (event.type === 'itemUpserted' && event.item.kind === 'toolCall' && !event.item.parentId) {
+      if (event.item.status === 'running' && session.view.status === 'working') {
+        session.runningTools.add(event.item.id)
+        this.sendQueued(session)
+      } else {
+        session.runningTools.delete(event.item.id)
+      }
     }
     // The agent can change mode itself, such as leaving plan mode, and the next
     // run should continue in it. Models are reported resolved, so stay as chosen.
@@ -611,6 +635,7 @@ export class SessionManager {
       seq: 0,
       hadHistory: view.items.some((item) => item.kind !== 'notice'),
       visible: false,
+      runningTools: new Set(),
     }
     signal.throwIfAborted()
     this.sessions.set(pointer.agentSessionId, session)
