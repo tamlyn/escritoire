@@ -58,14 +58,16 @@ test('lists directories first, in natural order, without .git', async () => {
   ])
 })
 
-test('reads text, and recognises binary, non-UTF-8 and missing files', async () => {
+test('reads text, media, and recognises binary, non-UTF-8 and missing files', async () => {
   await writeFile(join(root, 'config.json'), '\uFEFF{"a": 1}')
-  await writeFile(join(root, 'image.png'), Buffer.from([0x89, 0x50, 0x00, 0x47]))
+  await writeFile(join(root, 'image.PNG'), Buffer.from([0x89, 0x50, 0x00, 0x47]))
+  await writeFile(join(root, 'data.bin'), Buffer.from([0x89, 0x50, 0x00, 0x47]))
   await writeFile(join(root, 'latin1.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9]))
 
   // The byte order mark is kept, so saving writes it back.
   expect(await files.readFile('p', 'config.json')).toEqual({ kind: 'text', text: '\uFEFF{"a": 1}' })
-  expect(await files.readFile('p', 'image.png')).toEqual({ kind: 'binary' })
+  expect(await files.readFile('p', 'image.PNG')).toEqual({ kind: 'media', mimeType: 'image/png', base64: 'iVAARw==' })
+  expect(await files.readFile('p', 'data.bin')).toEqual({ kind: 'binary' })
   expect(await files.readFile('p', 'latin1.txt')).toEqual({ kind: 'notUtf8' })
   expect(await files.readFile('p', 'gone.txt')).toEqual({ kind: 'missing' })
 })

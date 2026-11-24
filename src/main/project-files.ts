@@ -1,6 +1,6 @@
 import { type FSWatcher, watch as watchDirectory } from 'node:fs'
 import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import watcher from '@parcel/watcher'
 import type { DirectoryEntry, FileContent, FilesChanged, WriteResult } from '../shared/files'
 import { expandHome } from './paths'
@@ -14,6 +14,25 @@ const unwatched = ['**/.git/**', '**/node_modules/**']
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const maxFileSize = 5 * 1024 * 1024
 const maxListedFiles = 20_000
+// What both Chromium and Safari (for remote access) can show. SVG isn't here:
+// it's text, so it opens in the editor.
+const mediaTypes: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  pdf: 'application/pdf',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+}
 const scratchDirectory = '.scratch'
 
 /** A directory outside the project holding open files, with the paths clients know each by. */
@@ -103,6 +122,8 @@ export class ProjectFiles {
       if (!info.isFile()) return { kind: 'missing' }
       if (info.size > maxFileSize) return { kind: 'tooLarge', size: info.size }
       const buffer = await readFile(file)
+      const mimeType = mediaTypes[extname(file).slice(1).toLowerCase()]
+      if (mimeType) return { kind: 'media', mimeType, base64: buffer.toString('base64') }
       // Git's heuristic: a NUL byte near the start means binary.
       if (buffer.subarray(0, 8000).includes(0)) return { kind: 'binary' }
       try {

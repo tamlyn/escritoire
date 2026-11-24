@@ -36,13 +36,13 @@ Noticed using Escritoire day to day (November 2026).
 
 ### Editor
 - Dropping a file from the tree onto the tabs opens it where it was dropped, including in a new split, as if it had been opened and its tab dragged there.
-- A rendered Markdown view, a simple image viewer, and wrapping long lines in the editor.
+- Rendered Markdown, SVG and CSV views
+- Wrapping long lines in the editor
 - Move line up/down keyboard shortcut
 - Don't ask for confirmation to open links
 - Edit images when editing a message
 - Tab should indent, not move focus
 - Show line diff when hovering gutter a-la-IntelliJ
-- Image viewer - and any other file formats that come for free
 
 ### Process manager
 - Terminal shortcut to start command in process manager

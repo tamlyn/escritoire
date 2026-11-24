@@ -211,3 +211,49 @@ test('closes the selected tab with the close shortcut', async () => {
   await close()
   await rm(root, { recursive: true, force: true })
 })
+
+test('shows images and PDFs', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(project)
+  await writeFile(join(project, 'icon.png'), await readFile('src/renderer/src/assets/icon.png'))
+  await writeFile(join(project, 'doc.pdf'), minimalPdf('Hello PDF'))
+
+  const { page, close } = await launchApp(join(root, 'data'))
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('option', { name: `Open ${project}/` }).click()
+
+  const tree = page.getByRole('tree', { name: 'Files' })
+  await tree.getByRole('treeitem', { name: 'icon.png' }).click()
+  const image = page.getByRole('img', { name: 'icon.png' })
+  await expect(image).toBeVisible()
+  expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+  await tree.getByRole('treeitem', { name: 'doc.pdf' }).click()
+  await expect(page.locator('iframe[title="doc.pdf"]')).toBeVisible()
+
+  await close()
+  await rm(root, { recursive: true, force: true })
+})
+
+function minimalPdf(text: string): string {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${`BT /F1 24 Tf 20 60 Td (${text}) Tj ET`.length} >>\nstream\nBT /F1 24 Tf 20 60 Td (${text}) Tj ET\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]
+  let pdf = '%PDF-1.4\n'
+  const offsets = objects.map((object, i) => {
+    const offset = pdf.length
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`
+    return offset
+  })
+  const xref = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  pdf += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return pdf
+}

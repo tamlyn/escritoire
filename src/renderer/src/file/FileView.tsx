@@ -7,6 +7,7 @@ import { useProcesses } from '../processes'
 import { useProject } from '../project-context'
 import { Centred } from '../tabs'
 import { Editor, type EditorPosition, type EditorProps } from './FileEditor'
+import { MediaView } from './MediaView'
 import { SqlFile } from './sql/SqlFile'
 
 type Props = Pick<EditorProps, 'onPositionChanged' | 'blame' | 'onBlameChange' | 'onOpenCommit'> & {
@@ -36,6 +37,8 @@ export function FileView({ path, position, onProcessStarted, ...editorProps }: P
       return <Centred>{path} doesn't exist.</Centred>
     case 'binary':
       return <Centred>{path} is a binary file.</Centred>
+    case 'media':
+      return <MediaView path={path} mimeType={content.mimeType} base64={content.base64} />
     case 'notUtf8':
       return <Centred>{path} isn't UTF-8 text, so it can't be edited here.</Centred>
     case 'tooLarge':

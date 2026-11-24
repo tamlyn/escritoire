@@ -4,6 +4,8 @@ export type DirectoryEntry = { name: string; path: string; isDirectory: boolean 
 export type FileContent =
   | { kind: 'text'; text: string }
   | { kind: 'binary' }
+  /** A format the browser can show by itself: an image, PDF, audio or video. */
+  | { kind: 'media'; mimeType: string; base64: string }
   | { kind: 'notUtf8' }
   | { kind: 'tooLarge'; size: number }
   | { kind: 'missing' }
