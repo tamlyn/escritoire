@@ -32,7 +32,7 @@ export function absolutePath(projectPath: string, path: string): string {
 export function useDirectory(projectId: string, path: string): DirectoryEntry[] | null {
   return useLiveLoad(
     () => api.listDirectory(projectId, path),
-    (changed) => changed.some((p) => parentPath(p) === path),
+    (changed) => changed.some((p) => parentPath(p) === path || p === path || path.startsWith(`${p}/`)),
     [projectId, path],
   )
 }
@@ -115,9 +115,10 @@ function useLiveLoad<T>(
       )
     }
     reload()
-    return subscribe('filesChanged', (event) => {
+    const unsubscribe = subscribe('filesChanged', (event) => {
       if (event.projectId === projectId && affectedBy(event.paths)) reload()
     })
+    return () => { latest++; unsubscribe() }
   }, deps)
 
   return value

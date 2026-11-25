@@ -2,7 +2,7 @@ import { type FSWatcher, watch as watchDirectory } from 'node:fs'
 import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import watcher from '@parcel/watcher'
-import type { DirectoryEntry, FileContent, FilesChanged, WriteResult } from '../shared/files'
+import { type DirectoryEntry, type FileContent, type FilesChanged, parentPath, type WriteResult } from '../shared/files'
 import { expandHome } from './paths'
 import { ProjectWatches } from './project-watches'
 
@@ -69,7 +69,10 @@ export class ProjectFiles {
 
   async listDirectory(projectId: string, path: string): Promise<DirectoryEntry[]> {
     const directory = await this.resolve(projectId, path)
-    const entries = await readdir(directory, { withFileTypes: true })
+    const entries = await readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return []
+      throw error
+    })
     const listed = await Promise.all(
       entries
         .filter((entry) => !hiddenNames.has(entry.name))
@@ -90,6 +93,12 @@ export class ProjectFiles {
         Number(b.isDirectory) - Number(a.isDirectory) ||
         a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
     )
+  }
+
+  async folderPath(projectId: string, path: string): Promise<string> {
+    const folder = await this.resolve(projectId, path)
+    if (!(await stat(folder)).isDirectory()) throw new Error(`Not a folder: ${path}`)
+    return folder
   }
 
   /** Every file under the project, for one that isn't in git; capped, since it may be huge. */
@@ -207,9 +216,10 @@ export class ProjectFiles {
 
   private async createIfAbsent(projectId: string, path: string): Promise<boolean> {
     const file = await this.resolveEntry(projectId, path)
-    await mkdir(dirname(file), { recursive: true })
+    const created = await mkdir(dirname(file), { recursive: true })
     try {
       await writeFile(file, '', { flag: 'wx' })
+      this.structureChanged(projectId, [path, ...this.createdDirectories(file, path, created)])
       return true
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
@@ -225,7 +235,7 @@ export class ProjectFiles {
     const existing = await lstat(target).catch(() => undefined)
     // On a case-insensitive file system, a change of case finds the source itself.
     if (existing && existing.ino !== stats.ino) throw new Error(`${to} already exists`)
-    await mkdir(dirname(target), { recursive: true })
+    const created = await mkdir(dirname(target), { recursive: true })
     // rename replaces a file that appears after the check; link refuses to. A
     // directory can't be linked, but rename only replaces an empty one.
     const linked =
@@ -241,10 +251,28 @@ export class ProjectFiles {
       ))
     if (linked) await unlink(source)
     else await rename(source, target)
+    this.structureChanged(projectId, [from, to, ...this.createdDirectories(target, to, created)])
   }
 
   async delete(projectId: string, path: string): Promise<void> {
     await this.options.trash(await this.resolveEntry(projectId, path))
+    this.structureChanged(projectId, [path])
+  }
+
+  /** Tree mutations also notify clients when the native watcher ignores the folder. */
+  private structureChanged(projectId: string, paths: string[]) {
+    this.options.onAnyChange?.(projectId)
+    this.options.send({ projectId, paths })
+  }
+
+  private createdDirectories(file: string, path: string, first: string | undefined): string[] {
+    const directories: string[] = []
+    if (!first) return directories
+    for (let folder = dirname(file), entry = parentPath(path); entry; folder = dirname(folder), entry = parentPath(entry)) {
+      directories.push(entry)
+      if (folder === first) break
+    }
+    return directories
   }
 
   /** Watches exactly these projects. */

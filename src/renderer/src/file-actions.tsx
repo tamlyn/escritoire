@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import type { DirectoryEntry } from '../../shared/files'
 import { api, errorMessage, flushers } from './api'
 import { tabsetsIn } from './layout-tree'
+import { revealLine } from './file/reveal'
 import { isWithin, newFileTarget, normalizePath } from './new-file'
 import { useProject } from './project-context'
 import { reloadConnections } from './sql'
@@ -14,6 +15,7 @@ import { createFileTab, type TabData } from './tabs'
 type FileActions = {
   /** Asks for a new file's path, starting in `directory`, then opens it with `open` or the provider's `openFile`. */
   newFile(directory: string, open?: (path: string) => void): void
+  openInFinder(path: string): void
   rename(entry: DirectoryEntry): void
   /** Moves the entry to the trash and closes its tabs. */
   remove(entry: DirectoryEntry): void
@@ -32,7 +34,7 @@ type Workspace = WorkspaceImperativeHandle<TabData>
 type Prompt =
   | { kind: 'new'; directory: string; open: (path: string) => void }
   | { kind: 'rename'; entry: DirectoryEntry }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; title: string; message: string }
 
 /** Creating, renaming and deleting files, for the file tree, the new tab page and shortcuts. */
 export function FileActionsProvider({
@@ -51,6 +53,11 @@ export function FileActionsProvider({
   const actions: FileActions = {
     newFile: (directory, open = openFile) =>
       setPrompt({ kind: 'new', directory, open }),
+    openInFinder: (path) => {
+      void window.desktop?.openFolderInFinder?.(project.id, path).catch((error: unknown) => {
+        setPrompt({ kind: 'error', title: "Couldn't open Finder", message: errorMessage(error) })
+      })
+    },
     rename: (entry) => setPrompt({ kind: 'rename', entry }),
     remove: (entry) => {
       void (async () => {
@@ -60,7 +67,7 @@ export function FileActionsProvider({
           await api.deleteFile(project.id, entry.path)
           if (workspaceRef?.current) moveFileTabs(workspaceRef.current, entry.path, null)
         } catch (error) {
-          setPrompt({ kind: 'error', message: errorMessage(error) })
+          setPrompt({ kind: 'error', title: "Couldn't move to the trash", message: errorMessage(error) })
         }
       })()
     },
@@ -73,7 +80,10 @@ export function FileActionsProvider({
       target.kind === 'scratch'
         ? await api.createScratchFile(project.id, target.extension)
         : (await api.createFile(project.id, target.path), target.path)
-    open(path)
+    return () => {
+      open(path)
+      revealLine(project.id, path, 1)
+    }
   }
 
   async function rename(from: string, input: string) {
@@ -127,7 +137,7 @@ export function FileActionsProvider({
         <Dialog open onOpenChange={(open) => open || close()}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>Couldn't move to the trash</DialogTitle>
+              <DialogTitle>{prompt.title}</DialogTitle>
               <DialogDescription>{prompt.message}</DialogDescription>
             </DialogHeader>
           </DialogContent>
@@ -146,18 +156,19 @@ function PathPrompt(props: {
   placeholder?: string
   submitLabel: string
   hint: (input: string) => string
-  onSubmit: (input: string) => Promise<void>
+  onSubmit: (input: string) => Promise<void | (() => void)>
   onClose: () => void
 }) {
   const [input, setInput] = useState(props.initial)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const afterClose = useRef<void | (() => void)>(undefined)
 
   async function submit() {
     setBusy(true)
     try {
-      await props.onSubmit(input)
+      afterClose.current = await props.onSubmit(input)
       props.onClose()
     } catch (caught) {
       setError(errorMessage(caught))
@@ -170,6 +181,13 @@ function PathPrompt(props: {
     <Dialog open onOpenChange={(open) => open || props.onClose()}>
       <DialogContent
         className="top-[20%] translate-y-0 sm:max-w-md"
+        onCloseAutoFocus={(event) => {
+          const action = afterClose.current
+          if (!action) return
+          afterClose.current = undefined
+          event.preventDefault()
+          action()
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           const element = inputRef.current

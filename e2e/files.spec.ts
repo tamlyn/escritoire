@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { openProject } from './agent'
 import { launchApp } from './app'
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -234,6 +235,199 @@ test('shows images and PDFs', async () => {
 
   await close()
   await rm(root, { recursive: true, force: true })
+})
+
+test('refreshes the file tree after IDE and terminal mutations and opens a nested folder in Finder', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(join(project, 'node_modules', 'nested'), { recursive: true })
+  await mkdir(join(project, 'notes'))
+  const { app, page, close } = await launchApp(join(root, 'data'))
+  try {
+    await test.step('Stub the operating system actions', () => app.evaluate(({ shell }, projectPath) => {
+      shell.trashItem = async (path) => {
+        const { rename } = process.getBuiltinModule('node:fs/promises')!
+        await rename(path, projectPath + '/trashed')
+      }
+      shell.openPath = async (path) => {
+        Object.assign(globalThis, { openedFolder: path })
+        return ''
+      }
+    }, project))
+    await test.step('Open the project and expand the nested folder', async () => {
+      await openProject(page, project)
+      await page.getByRole('treeitem', { name: 'node_modules', exact: true }).click()
+      await page.getByRole('treeitem', { name: 'nested', exact: true }).click()
+    })
+    const tree = page.getByRole('tree')
+    const entry = (name: string) => tree.getByRole('treeitem', { name, exact: true })
+
+    if (process.platform === 'darwin') await test.step('Open the selected folder in Finder', async () => {
+      await entry('nested').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Open in Finder' }).click()
+      await expect.poll(() => app.evaluate(() => Reflect.get(globalThis, 'openedFolder'))).toBe(join(project, 'node_modules', 'nested'))
+    })
+
+    // IDE mutations also refresh expanded folders excluded by the native watcher.
+    await test.step('Create, rename and trash a file in an unwatched folder', async () => {
+      await entry('nested').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'New file…' }).click()
+      await page.getByRole('textbox', { name: 'Path' }).fill('node_modules/nested/original.txt')
+      await page.getByRole('button', { name: 'Create' }).click()
+      await expect(entry('original.txt')).toBeVisible()
+      await entry('original.txt').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Rename…' }).click()
+      await page.getByRole('textbox', { name: 'Path' }).fill('node_modules/nested/renamed.txt')
+      await page.getByRole('button', { name: 'Rename', exact: true }).click()
+      await expect(entry('original.txt')).toHaveCount(0)
+      await expect(entry('renamed.txt')).toBeVisible()
+      await entry('renamed.txt').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Move to Trash' }).click()
+      await expect(entry('renamed.txt')).toHaveCount(0)
+    })
+
+    await test.step('Create, rename and remove a file from a terminal', async () => {
+      await entry('notes').click()
+      await page.keyboard.press(`${modifier}+t`)
+      await page.getByRole('button', { name: 'New terminal' }).click()
+      await page.locator('.xterm:visible').click()
+      await page.keyboard.type('touch notes/shell.txt\n')
+      await expect(entry('shell.txt')).toBeVisible()
+      await page.keyboard.type('mv notes/shell.txt notes/moved.txt\n')
+      await expect(entry('shell.txt')).toHaveCount(0)
+      await expect(entry('moved.txt')).toBeVisible()
+      await page.keyboard.type('rm notes/moved.txt\n')
+      await expect(entry('moved.txt')).toHaveCount(0)
+    })
+  } finally {
+    await close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('focuses a new editor and supports Tab completion, indentation, moving and wrapping lines', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(project)
+  const { page, close } = await launchApp(join(root, 'data'))
+  try {
+    await openProject(page, project)
+    await page.keyboard.press(`${modifier}+n`)
+    await page.getByRole('textbox', { name: 'Path' }).fill('test.js')
+    await page.getByRole('button', { name: 'Create' }).click()
+    const editor = page.locator('.cm-content:visible')
+    await expect(editor).toBeFocused()
+    await page.keyboard.type('con')
+    await page.keyboard.press('Control+Space')
+    const suggestion = page.locator('.cm-tooltip-autocomplete').getByRole('option', { name: 'const', exact: true })
+    await expect(suggestion).toHaveAttribute('aria-selected', 'true')
+    // CodeMirror guards against keystrokes that began just before the tooltip appeared.
+    await page.waitForTimeout(100)
+    await page.keyboard.press('Tab')
+    await expect(editor).toHaveText('const')
+    await expect(page.locator('.cm-tooltip-autocomplete')).toBeHidden()
+    await page.keyboard.press('Tab')
+    await expect.poll(() => readFile(join(project, 'test.js'), 'utf8')).toBe('  const')
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('second')
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(editor.locator('.cm-line').first()).toHaveText('second')
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect(editor.locator('.cm-line').last()).toHaveText('second')
+
+    await page.setViewportSize({ width: 620, height: 500 })
+    const content = 'word '.repeat(80).trim()
+    await writeFile(join(project, 'long.txt'), content)
+    await page.getByRole('treeitem', { name: 'long.txt' }).click()
+    const line = editor.locator('.cm-line').first()
+    await expect(line).toHaveText(content)
+    expect(await line.evaluate((element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight))).toBeGreaterThan(1)
+    expect(await readFile(join(project, 'long.txt'), 'utf8')).toBe(content)
+  } finally {
+    await close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('drops a tree file between tabs and into a split like an open tab', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(project)
+  for (const path of ['a.txt', 'b.txt', 'c.txt', 'd.txt']) await writeFile(join(project, path), path)
+  const { page, close } = await launchApp(join(root, 'data'))
+  try {
+    await openProject(page, project)
+    const entry = (name: string) => page.getByRole('treeitem', { name })
+    const tab = (name: string) => page.getByRole('tab', { name })
+    const tabLabels = () => page.getByRole('tab').allTextContents()
+    await entry('a.txt').click()
+    await entry('c.txt').click()
+    await entry('b.txt').dragTo(tab('c.txt'), { targetPosition: { x: 3, y: 15 } })
+    await expect.poll(tabLabels).toEqual(['a.txt', 'b.txt', 'c.txt'])
+    await expect(tab('b.txt')).toHaveAttribute('aria-selected', 'true')
+
+    const panels = page.locator('[data-tab-panels]:visible')
+    const area = (await panels.boundingBox())!
+    const splitTarget = { x: Math.floor(area.width * 0.86), y: Math.floor(area.height / 2) }
+    await entry('d.txt').dragTo(panels, { targetPosition: splitTarget })
+    await expect(panels).toHaveCount(2)
+    const right = page.getByRole('tablist').last()
+    await expect(right.getByRole('tab')).toHaveText(['d.txt'])
+    const left = (await panels.first().boundingBox())!
+    const openTab = (await tab('c.txt').boundingBox())!
+    await page.mouse.move(openTab.x + 10, openTab.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(left.x + left.width * 0.86, left.y + left.height / 2, { steps: 15 })
+    await page.mouse.up()
+    await expect(panels).toHaveCount(3)
+    await expect.poll(tabLabels).toEqual(['a.txt', 'b.txt', 'c.txt', 'd.txt'])
+  } finally {
+    await close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('previews Markdown, SVG and quoted CSV while keeping their source available', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(project)
+  await writeFile(join(project, 'notes.md'), '# Notes\n\n- First\n- Second\n')
+  await writeFile(join(project, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="16"><rect width="24" height="16" fill="red"/></svg>')
+  await writeFile(join(project, 'people.csv'), 'Name,Note\r\n"Smith, Jane","first line\nsecond ""quoted"" line"\r\n')
+  const { page, close } = await launchApp(join(root, 'data'))
+  try {
+    await openProject(page, project)
+    const preview = page.getByRole('button', { name: 'Preview' })
+    const open = (name: string) => page.getByRole('treeitem', { name }).click()
+
+    await open('notes.md')
+    await preview.click()
+    await expect(page.getByRole('heading', { name: 'Notes' })).toBeVisible()
+    await expect(page.getByRole('listitem')).toHaveText(['First', 'Second'])
+    await page.getByRole('button', { name: 'Source' }).click()
+    const editor = page.locator('.cm-content:visible')
+    await expect(editor).toContainText('# Notes')
+    await editor.click()
+    await page.keyboard.press(`${modifier}+a`)
+    await page.keyboard.type('# Updated')
+    await preview.click()
+    await expect(page.getByRole('heading', { name: 'Updated' })).toBeVisible()
+
+    await open('icon.svg')
+    await preview.click()
+    const svg = page.getByRole('img', { name: 'icon.svg' })
+    await expect.poll(() => svg.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(24)
+
+    await open('people.csv')
+    await preview.click()
+    const table = page.getByRole('table', { name: 'people.csv' })
+    await expect(table.getByRole('row')).toHaveCount(2)
+    await expect(table.getByRole('row').last().getByRole('cell')).toHaveText(['Smith, Jane', 'first line second "quoted" line'])
+  } finally {
+    await close()
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 function minimalPdf(text: string): string {

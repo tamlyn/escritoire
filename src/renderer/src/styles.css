@@ -175,6 +175,9 @@
 [data-streamdown='link'] {
   color: var(--link);
 }
+[data-streamdown='table-wrapper'] {
+  border: 0;
+}
 /* iOS zooms the page when a smaller input is focused. */
 [data-compact] :is(input, textarea, select) {
   font-size: 16px;

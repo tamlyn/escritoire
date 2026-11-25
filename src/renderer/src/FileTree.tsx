@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { type DragEvent, useRef, useState } from 'react'
 import { type DirectoryEntry, parentPath } from '../../shared/files'
 import type { GitChange, GitDiffRequest, GitSummary } from '../../shared/git'
 import {
@@ -16,14 +16,21 @@ import { useGitSummary } from './git/git'
 import { fileStatuses, pathStatus, statusColours, statusNames } from './git/status'
 import { useProject } from './project-context'
 
+type FileDragHandlers = {
+  onDragStart: (event: DragEvent<HTMLButtonElement>, path: string) => void
+  onDragEnd: () => void
+}
+
 const indentPx = 12
 
 /** The active project's files, loaded a directory at a time as they're expanded. */
 export function FileTree({
   onOpenFile,
   onOpenDiff,
+  drag,
 }: {
   onOpenFile: (path: string) => void
+  drag?: FileDragHandlers
   /** Without it, as on the phone, which has no diff view, changes aren't offered. */
   onOpenDiff?: (request: GitDiffRequest) => void
 }) {
@@ -51,17 +58,20 @@ export function FileTree({
             onToggle={toggle}
             onOpenFile={onOpenFile}
             onOpenDiff={onOpenDiff}
+            drag={drag}
           />
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
         <ContextMenuItem onSelect={menu.after(() => actions.newFile(''))}>New file…</ContextMenuItem>
+        {window.desktop?.openFolderInFinder && <ContextMenuItem onSelect={() => actions.openInFinder('')}>Open in Finder</ContextMenuItem>}
       </ContextMenuContent>
     </ContextMenu>
   )
 }
 
 type DirectoryProps = {
+  drag?: FileDragHandlers
   path: string
   depth: number
   expanded: ReadonlySet<string>
@@ -84,6 +94,7 @@ function Entry({
   onToggle,
   onOpenFile,
   onOpenDiff,
+  drag,
 }: { entry: DirectoryEntry } & Omit<DirectoryProps, 'path'>) {
   const project = useProject()
   const actions = useFileActions()
@@ -98,6 +109,9 @@ function Entry({
     <button
       type="button"
       role="treeitem"
+      draggable={Boolean(drag && !entry.isDirectory)}
+      onDragStart={drag && !entry.isDirectory ? (event) => drag.onDragStart(event, entry.path) : undefined}
+      onDragEnd={drag && !entry.isDirectory ? drag.onDragEnd : undefined}
       aria-expanded={entry.isDirectory ? isExpanded : undefined}
       title={
         status === undefined
@@ -140,6 +154,9 @@ function Entry({
           >
             New file…
           </ContextMenuItem>
+          {entry.isDirectory && window.desktop?.openFolderInFinder && (
+            <ContextMenuItem onSelect={() => actions.openInFinder(entry.path)}>Open in Finder</ContextMenuItem>
+          )}
           <ContextMenuItem onSelect={menu.after(() => actions.rename(entry))}>Rename…</ContextMenuItem>
           <ContextMenuItem onSelect={menu.after(() => actions.remove(entry))}>Move to Trash</ContextMenuItem>
           <ContextMenuSeparator />
@@ -154,6 +171,7 @@ function Entry({
           onToggle={onToggle}
           onOpenFile={onOpenFile}
           onOpenDiff={onOpenDiff}
+          drag={drag}
         />
       )}
     </>

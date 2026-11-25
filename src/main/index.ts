@@ -498,5 +498,10 @@ void app.whenReady().then(async () => {
     const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
+  ipcMain.handle('openFolderInFinder', async (_event, projectId: string, path: string): Promise<void> => {
+    if (process.platform !== 'darwin') return
+    const error = await shell.openPath(await files.folderPath(projectId, path))
+    if (error) throw new Error(error)
+  })
   attention.attach(createWindow())
 })

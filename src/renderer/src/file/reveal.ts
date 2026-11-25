@@ -19,8 +19,9 @@ export function revealLine(projectId: string, path: string, line: number, column
 }
 
 /** Moves the editor to the lines asked for, now and whenever asked again. */
-export function followReveals(view: EditorView, projectId: string, path: string): () => void {
+export function followReveals(view: EditorView, projectId: string, path: string, showEditor: () => void): () => void {
   const key = keyOf(projectId, path)
+  let frame = 0
   const reveal = () => {
     const request = pending.get(key)
     if (!request) return
@@ -30,10 +31,18 @@ export function followReveals(view: EditorView, projectId: string, path: string)
     const column = (offset = 0) => target.from + Math.min(offset, target.length)
     const anchor = column(request.from)
     view.dispatch({ selection: { anchor, head: column(request.to ?? request.from) }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
-    view.focus()
+    showEditor()
+    if (view.dom.checkVisibility()) view.focus()
+    else {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => view.focus())
+    }
   }
   reveal()
   const listener = (revealed: string) => revealed === key && reveal()
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => {
+    cancelAnimationFrame(frame)
+    listeners.delete(listener)
+  }
 }

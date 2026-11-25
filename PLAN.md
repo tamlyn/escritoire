@@ -16,25 +16,15 @@ Noticed using Escritoire day to day (November 2026).
 - Container tab type?
 - Tell agent not to use process manager for tests and lint runs, unless in watch mode
 
-### File tree
-- When does file tree update?
-- Open folder in Finder
-
 ### Sessions
 - Lissajou - seems to repeat, maybe use irrational ratio, or have the ration vary over time? Does the 3 particle animation ever repeat?
-- Bug: cannot click close on maximised table because the buttons are covered by the header bar?
 
 ### Open and dialogs
 - Auto-complete project names from any sibling of an existing project
 - CLI command to open file from terminal
 
 ### Editor
-- Dropping a file from the tree onto the tabs opens it where it was dropped, including in a new split, as if it had been opened and its tab dragged there.
-- Rendered Markdown, SVG and CSV views
-- Wrapping long lines in the editor
-- Move line up/down keyboard shortcut
 - Don't ask for confirmation to open links
-- Tab should indent (or accept suggestion), not move focus
 - Show line diff when hovering gutter a-la-IntelliJ
 - DB results - how to see untruncated content?
 

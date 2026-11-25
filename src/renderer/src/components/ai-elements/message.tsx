@@ -54,6 +54,7 @@ export const MessageResponse = memo(
         className
       )}
       plugins={streamdownPlugins}
+      controls={{ table: false }}
       {...props}
     />
   ),

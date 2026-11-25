@@ -350,6 +350,22 @@ test('copies the exact Markdown from an agent response', () =>
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(markdown)
   }))
 
+test('shows agent tables without an outer border or table actions', () =>
+  withSession(async ({ page, agent }) => {
+    await page.setViewportSize({ width: 600, height: 450 })
+    const text = '| Name | Value |\n| --- | --- |\n| First | 12 |'
+    agent.script({ table: { items: [{ type: 'agentMessage', text }] } })
+    await send(page, 'table')
+    const response = page.locator('.is-assistant')
+    await expect(response.getByRole('cell', { name: '12' })).toBeVisible()
+    await response.hover()
+    await expect(response.locator('[data-streamdown="table-wrapper"]')).toHaveCSS('border-width', '0px')
+    await expect(response.getByTitle('Download table')).toHaveCount(0)
+    await expect(response.getByTitle('Copy table', { exact: true })).toHaveCount(0)
+    await expect(response.getByTitle('View fullscreen')).toHaveCount(0)
+    await expect(response.getByRole('button', { name: 'Copy as Markdown' })).toBeVisible()
+  }))
+
 test('edits a past message in a branch of the session, keeping the original', () =>
   withSession(async ({ page, agent }) => {
     await send(page, 'first')

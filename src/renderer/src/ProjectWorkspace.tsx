@@ -1,5 +1,5 @@
 import { FileDiffIcon, GitCommitHorizontalIcon, PlusIcon, XIcon } from 'lucide-react'
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { type DragEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   Group,
   normalizeWorkspaceModel,
@@ -21,6 +21,7 @@ import type { SessionTarget } from '../../shared/agent'
 import type { Project } from '../../shared/api'
 import { api } from './api'
 import { FileTree } from './FileTree'
+import { dropFileTab, fileTabPlacement, treeFileDragType } from './file-tab-drop'
 import { FileActionsProvider, useFileActions } from './file-actions'
 import { diffSide } from './git/DiffTab'
 import { GitStatusRow } from './git/GitStatusRow'
@@ -76,6 +77,9 @@ type Props = {
 export function ProjectWorkspace({ project, pendingSession, onPendingSessionShown, ref }: Props) {
   const [model, setModel] = useState<WorkspaceModelInput<TabData> | null>(null)
   const workspaceRef = useWorkspaceRef<TabData>()
+  const workspaceElement = useRef<HTMLDivElement>(null)
+  const draggedFile = useRef<string | null>(null)
+  const [fileDrop, setFileDrop] = useState<ReturnType<typeof fileTabPlacement>>()
   useImperativeHandle(ref, () => ({ openFile: (path) => workspaceRef.current?.addTab(createFileTab(path)) }), [workspaceRef])
   const openTabs = useRef(new Map<string, TabData>())
   const sidebarRef = usePanelRef()
@@ -149,6 +153,30 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
   useCommand({ id: 'new-terminal', title: 'New terminal', run: () => workspaceRef.current?.addTab(createTerminalTab()) })
   useCommand({ id: 'git', title: 'Show git history', run: () => workspaceRef.current?.addTab(createGitTab()) })
 
+  function stopFileDrag() {
+    draggedFile.current = null
+    setFileDrop(undefined)
+  }
+
+  function fileDrag(event: DragEvent<HTMLDivElement>, dropping: boolean) {
+    const path = draggedFile.current
+    const workspace = workspaceRef.current
+    const element = workspaceElement.current
+    if (!path || !workspace || !element || !event.dataTransfer.types.includes(treeFileDragType)) return
+    const placement = event.target instanceof Element
+      ? fileTabPlacement(workspace, element, event.target, event.clientX, event.clientY)
+      : undefined
+    event.preventDefault()
+    event.stopPropagation()
+    if (dropping) {
+      stopFileDrag()
+      if (placement) dropFileTab(workspace, path, placement.target)
+    } else {
+      setFileDrop(placement)
+      event.dataTransfer.dropEffect = placement ? 'copy' : 'none'
+    }
+  }
+
   if (!model) return null
 
   const openFile = (path: string) => workspaceRef.current?.addTab(createFileTab(path))
@@ -176,6 +204,14 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
               <div className="min-h-0 flex-1">
                 <FileTree
                   onOpenFile={openFile}
+                  drag={{
+                    onDragStart: (event, path) => {
+                      draggedFile.current = path
+                      event.dataTransfer.setData(treeFileDragType, path)
+                      event.dataTransfer.effectAllowed = 'copy'
+                    },
+                    onDragEnd: stopFileDrag,
+                  }}
                   onOpenDiff={(request) => workspaceRef.current?.addTab(createDiffTab(request))}
                 />
               </div>
@@ -185,28 +221,50 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
           </Panel>
           {renderSeparator()}
           <Panel id="tabs">
-            <Workspace<TabData>
-              className="h-full"
-              classNames={classNames}
-              defaultModel={model}
-              workspaceRef={workspaceRef}
-              onModelChanged={(changed) => {
-                void api.saveLayout(project.id, changed)
-                // Closing a tab releases what it runs. Unmounting isn't the signal,
-                // since switching projects unmounts every tab.
-                const tabs = tabsIn(changed)
-                for (const [id, data] of openTabs.current) {
-                  if (!tabs.has(id)) release(project.id, id, data)
-                }
-                openTabs.current = tabs
+            <div
+              className="relative size-full"
+              onDragOverCapture={(event) => fileDrag(event, false)}
+              onDropCapture={(event) => fileDrag(event, true)}
+              onDragLeave={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFileDrop(undefined)
               }}
-              renderTabContent={renderTabContent}
-              renderTab={renderTab}
-              renderTabsetToolbar={renderToolbar}
-              renderSeparator={renderSeparator}
-              renderEmptyTabset={renderEmpty}
-              tabRemovalSelectionBehavior="recent"
-            />
+            >
+              <Workspace<TabData>
+                elementRef={workspaceElement}
+                className="h-full"
+                classNames={classNames}
+                defaultModel={model}
+                workspaceRef={workspaceRef}
+                onModelChanged={(changed) => {
+                  void api.saveLayout(project.id, changed)
+                  // Closing a tab releases what it runs. Unmounting isn't the signal,
+                  // since switching projects unmounts every tab.
+                  const tabs = tabsIn(changed)
+                  for (const [id, data] of openTabs.current) {
+                    if (!tabs.has(id)) release(project.id, id, data)
+                  }
+                  openTabs.current = tabs
+                }}
+                renderTabContent={renderTabContent}
+                renderTab={renderTab}
+                renderTabsetToolbar={renderToolbar}
+                renderSeparator={renderSeparator}
+                renderEmptyTabset={renderEmpty}
+                tabRemovalSelectionBehavior="recent"
+              />
+              {fileDrop && workspaceElement.current && (
+                <div
+                  aria-hidden
+                  className="border-ring/60 bg-ring/20 pointer-events-none absolute z-20 rounded-sm border"
+                  style={{
+                    left: fileDrop.area.left - workspaceElement.current.getBoundingClientRect().left,
+                    top: fileDrop.area.top - workspaceElement.current.getBoundingClientRect().top,
+                    width: fileDrop.area.width,
+                    height: fileDrop.area.height,
+                  }}
+                />
+              )}
+            </div>
           </Panel>
         </Group>
       </FileActionsProvider>

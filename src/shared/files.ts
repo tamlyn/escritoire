@@ -12,7 +12,7 @@ export type FileContent =
 
 export type WriteResult = 'saved' | 'missing'
 
-/** Files created, changed or deleted by anything but the IDE itself, usually an agent. */
+/** Paths affected by tree mutations or content changes. */
 export type FilesChanged = { projectId: string; paths: string[] }
 
 export function parentPath(path: string): string {

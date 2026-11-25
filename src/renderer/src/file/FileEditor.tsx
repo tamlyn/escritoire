@@ -1,5 +1,7 @@
+import { acceptCompletion } from '@codemirror/autocomplete'
+import { indentWithTab } from '@codemirror/commands'
 import { Annotation, Compartment, EditorState, type Extension, Prec } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { baseName } from '../../../shared/files'
@@ -48,6 +50,8 @@ export type EditorProps = {
   blame: boolean
   onBlameChange: (on: boolean) => void
   onOpenCommit: (commit: { hash: string; shortHash: string }) => void
+  onTextChanged?: (text: string) => void
+  onReveal?: () => void
   /** Added when the editor is created; later changes are ignored. */
   extensions?: Extension
   /** Set to the editor's view while it exists. */
@@ -70,6 +74,8 @@ export function Editor({
   blame,
   onBlameChange,
   onOpenCommit,
+  onTextChanged,
+  onReveal,
   extensions = [],
   viewRef: externalViewRef,
 }: EditorProps) {
@@ -87,6 +93,10 @@ export function Editor({
   onRunTaskRef.current = onRunTask
   const onOpenCommitRef = useRef(onOpenCommit)
   onOpenCommitRef.current = onOpenCommit
+  const onTextChangedRef = useRef(onTextChanged)
+  onTextChangedRef.current = onTextChanged
+  const onRevealRef = useRef(onReveal)
+  onRevealRef.current = onReveal
   const blameCompartment = useRef(new Compartment()).current
 
   useEffect(() => {
@@ -146,6 +156,11 @@ export function Editor({
         blameCompartment.of([]),
         onRunTask && isTaskFile(baseName(path)) ? runGutter(baseName(path), (name) => onRunTaskRef.current?.(name)) : [],
         basicSetup,
+        EditorView.lineWrapping,
+        Prec.high(keymap.of([{
+          ...indentWithTab,
+          run: (view) => acceptCompletion(view) || indentWithTab.run!(view),
+        }])),
         findPanel(),
         // The app's shortcuts before the editor's keymap, which on Linux folds code on Ctrl+Shift+[.
         Prec.highest(EditorView.domEventHandlers({ keydown: runCommandKey })),
@@ -162,7 +177,9 @@ export function Editor({
         extensions,
         EditorView.updateListener.of((update) => {
           if (update.selectionSet) positionChanged(update.view)
-          if (!update.docChanged || update.transactions.every((tr) => tr.annotation(fromDisk))) return
+          if (!update.docChanged) return
+          onTextChangedRef.current?.(update.state.sliceDoc())
+          if (update.transactions.every((tr) => tr.annotation(fromDisk))) return
           // sliceDoc rather than doc.toString, which always joins lines with \n.
           unsaved.current = update.state.sliceDoc()
           clearTimeout(saveTimer)
@@ -184,7 +201,7 @@ export function Editor({
     })
     viewRef.current = view
     loadLanguage(view, language, baseName(path))
-    const stopFollowing = followReveals(view, projectId, path)
+    const stopFollowing = followReveals(view, projectId, path, () => onRevealRef.current?.())
 
     return () => {
       stopFollowing()
