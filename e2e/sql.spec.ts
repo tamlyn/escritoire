@@ -22,7 +22,7 @@ test('runs statements from a SQL file on a saved connection and shows the result
 
   const { page, close } = await launchApp(join(root, 'data'))
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
   await page.getByRole('tree', { name: 'Files' }).getByRole('treeitem', { name: 'queries.sql' }).click()
   const editor = page.locator('.cm-content:visible')

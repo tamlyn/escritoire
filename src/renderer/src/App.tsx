@@ -1,15 +1,15 @@
-import { ChevronsUpDownIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sessionTarget } from '../../shared/agent'
 import type { AppState } from '../../shared/api'
 import { api, isDesktop, rememberActiveProject, subscribe } from './api'
 import { AppMenu } from './AppMenu'
-import { Inbox } from './Inbox'
 import { useIsCompact } from './phone/compact'
 import { PhoneWorkspace } from './phone/PhoneWorkspace'
 import { ActionPalette } from './ActionPalette'
 import { useCommand } from './commands'
-import { ProjectSwitcher, type SwitcherMode } from './ProjectSwitcher'
+import { FilePalette } from './FilePalette'
+import { ProjectMenu } from './ProjectMenu'
+import { ProjectTiles } from './ProjectTiles'
 import { type PendingSession, ProjectWorkspace, type ProjectWorkspaceHandle } from './ProjectWorkspace'
 import { followNotifications, notificationSessionShown } from './remote/push'
 import { revealLine } from './file/reveal'
@@ -17,11 +17,13 @@ import { ProjectSearch, selectedEditorText } from './search/ProjectSearch'
 import { isMac, shortcutLabel } from './shortcuts'
 
 const switchProjectShortcut = { key: 'p', shift: true }
+const openFolderShortcut = { key: 'o' }
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
   // One at a time, so a palette's shortcut swaps to it from another.
-  const [palette, setPalette] = useState<SwitcherMode | 'actions' | 'find' | null>(null)
+  const [palette, setPalette] = useState<'projects' | 'files' | 'actions' | 'find' | null>(null)
+  const [projectQuery, setProjectQuery] = useState('')
   const [findSeed, setFindSeed] = useState<string | null>(null)
   const [pendingSession, setPendingSession] = useState<PendingSession | null>(null)
   const workspaceRef = useRef<ProjectWorkspaceHandle>(null)
@@ -57,15 +59,29 @@ export function App() {
     notificationSessionShown()
   }, [])
 
+  const showProjects = useCallback((query: string) => {
+    setProjectQuery(query)
+    setPalette('projects')
+  }, [])
+
   useCommand({ id: 'actions', title: 'Search actions', shortcut: { key: 'a', shift: true }, inDialogs: true, run: () => setPalette('actions') })
-  useCommand({ id: 'switch-project', title: 'Switch project', shortcut: switchProjectShortcut, inDialogs: true, run: () => setPalette('project') })
+  /** The system's folder picker on the desktop; in a browser, the projects menu's path completion. */
+  const openFolder = useCallback(() => {
+    if (!window.desktop) return showProjects('~/')
+    void window.desktop.chooseFolder().then(async (path) => {
+      if (path) setState(await api.openProject(path))
+    }).catch((error: unknown) => console.error(error))
+  }, [showProjects])
+
+  useCommand({ id: 'open-folder', title: 'Open folder', shortcut: openFolderShortcut, inDialogs: true, run: openFolder })
+  useCommand({ id: 'switch-project', title: 'Switch project', shortcut: switchProjectShortcut, inDialogs: true, run: () => showProjects('') })
   useCommand({
     id: 'open-file',
     title: 'Open file',
     shortcut: { key: 'o', shift: true },
     inDialogs: true,
     run: () => {
-      if (activeProjectId) setPalette('file')
+      if (activeProjectId) setPalette('files')
     },
   })
 
@@ -83,6 +99,9 @@ export function App() {
 
   if (!state) return null
 
+  const activateProject = (id: string) => void api.activateProject(id).then(setState)
+  const closeProject = (id: string) => void api.closeProject(id).then(setState)
+
   const activeProject = state.projects.find((p) => p.id === state.activeProjectId)
 
   return (
@@ -93,16 +112,27 @@ export function App() {
         style={isDesktop ? { paddingRight: 'calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%) + 0.5rem)' } : undefined}
       >
         <AppMenu />
-        <Inbox projects={state.projects} onSelect={(s) => goToSession(sessionTarget(s))} />
-        <button
-          type="button"
-          onClick={() => setPalette('project')}
-          title={`Switch project or open a file (${shortcutLabel(switchProjectShortcut)})`}
-          className="hover:bg-accent flex h-7 items-center gap-1.5 rounded-sm px-2 font-medium [-webkit-app-region:no-drag]"
-        >
-          {activeProject?.name ?? 'No project'}
-          <ChevronsUpDownIcon className="text-muted-foreground size-3.5" />
-        </button>
+        <ProjectMenu
+          state={state}
+          compact={compact}
+          open={palette === 'projects'}
+          onOpenChange={(open) => (open ? showProjects('') : setPalette(null))}
+          query={projectQuery}
+          onQueryChange={setProjectQuery}
+          openFolderShortcut={shortcutLabel(openFolderShortcut)}
+          onOpenFolder={openFolder}
+          onOpenPath={(path) => api.openProject(path).then(setState)}
+          onActivate={activateProject}
+          onClose={closeProject}
+          onRemove={(id) => void api.removeProject(id).then(setState)}
+          onSelectSession={(s) => goToSession(sessionTarget(s))}
+        />
+        {!compact && (
+          <>
+            <div className="bg-border mx-1.5 h-4 w-px shrink-0" />
+            <ProjectTiles state={state} onActivate={activateProject} onClose={closeProject} />
+          </>
+        )}
       </header>
       <main className="min-h-0 flex-1">
         {activeProject && compact ? (
@@ -123,19 +153,15 @@ export function App() {
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center">
-            {compact ? 'Tap No project to open one' : `Press ${shortcutLabel(switchProjectShortcut)} to open a project`}
+            {compact ? 'Tap No project to open one' : `Press ${shortcutLabel(openFolderShortcut)} to open a folder`}
           </div>
         )}
       </main>
-      <ProjectSwitcher
-        state={state}
-        mode={palette === 'project' || palette === 'file' ? palette : null}
-        onOpenChange={(open) => open || setPalette(null)}
-        onActivate={(id) => void api.activateProject(id).then(setState)}
-        onOpenPath={(path) => api.openProject(path).then(setState)}
+      <FilePalette
+        project={activeProject}
+        open={palette === 'files'}
+        onOpenChange={(open) => setPalette(open ? 'files' : null)}
         onOpenFile={(path) => workspaceRef.current?.openFile(path)}
-        onClose={(id) => void api.closeProject(id).then(setState)}
-        onRemove={(id) => void api.removeProject(id).then(setState)}
       />
       <ActionPalette open={palette === 'actions'} onOpenChange={(open) => setPalette(open ? 'actions' : null)} />
       {activeProject && (

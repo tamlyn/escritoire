@@ -31,6 +31,16 @@ describe('completeDirectory', () => {
     expect(await completeDirectory(`${root}/.`)).toEqual([join(root, '.hidden')])
   })
 
+  it('lists the home directory’s subdirectories after ~/', async () => {
+    const home = process.env.HOME
+    process.env.HOME = root
+    try {
+      expect(await completeDirectory('~/')).toEqual(['~/apple', '~/Apricot', '~/banana'])
+    } finally {
+      process.env.HOME = home
+    }
+  })
+
   it('returns nothing for a missing directory', async () => {
     expect(await completeDirectory(join(root, 'missing', 'x'))).toEqual([])
   })

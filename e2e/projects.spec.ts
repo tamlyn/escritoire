@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { launchApp } from './app'
+import { currentProject, launchApp } from './app'
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -17,9 +17,9 @@ test('opens projects, keeps tabs per project, and restores them after restart', 
 
   async function openProject(name: string) {
     await page.keyboard.press(`${modifier}+Shift+p`)
-    await page.getByRole('combobox').fill(`${root}/${name}/`)
+    await page.getByRole('combobox').pressSequentially(`${root}/${name}/`)
     await page.getByRole('option', { name: `Open ${root}/${name}/` }).click()
-    await expect(page.getByRole('banner')).toHaveText(name)
+    await expect(currentProject(page)).toHaveText(name)
     await page.locator('[data-workspace]').waitFor()
   }
 
@@ -33,12 +33,12 @@ test('opens projects, keeps tabs per project, and restores them after restart', 
 
   await page.keyboard.press(`${modifier}+Shift+p`)
   await page.getByRole('option', { name: /^alpha/ }).click()
-  await expect(page.getByRole('banner')).toHaveText('alpha')
+  await expect(currentProject(page)).toHaveText('alpha')
   await expect(page.getByRole('tab')).toHaveCount(2)
 
   await close()
   ;({ page, close } = await launchApp(dataDir))
-  await expect(page.getByRole('banner')).toHaveText('alpha')
+  await expect(currentProject(page)).toHaveText('alpha')
   await expect(page.getByRole('tab')).toHaveCount(2)
   await page.screenshot({ path: 'test-results/projects.png' })
 
@@ -55,7 +55,7 @@ test('completes the path still listed after typing narrows the completions', asy
   const { page, close } = await launchApp()
   await page.keyboard.press(`${modifier}+Shift+p`)
   const input = page.getByRole('combobox')
-  await input.fill(`${root}/h`)
+  await input.pressSequentially(`${root}/h`)
   await expect(page.getByRole('option', { name: `${root}/hardware` })).toHaveAttribute('aria-selected', 'true')
 
   await input.fill(`${root}/hm`)
@@ -68,7 +68,7 @@ test('completes the path still listed after typing narrows the completions', asy
   await rm(root, { recursive: true, force: true })
 })
 
-test("shows what is going on in other projects in the switcher", async () => {
+test("shows other projects' processes in the projects menu", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
   await mkdir(join(root, 'alpha'))
   await mkdir(join(root, 'beta'))
@@ -78,9 +78,9 @@ test("shows what is going on in other projects in the switcher", async () => {
   const { page, close } = await launchApp()
   async function openProject(name: string) {
     await page.keyboard.press(`${modifier}+Shift+p`)
-    await page.getByRole('combobox').fill(`${root}/${name}/`)
+    await page.getByRole('combobox').pressSequentially(`${root}/${name}/`)
     await page.getByRole('option', { name: `Open ${root}/${name}/` }).click()
-    await expect(page.getByRole('banner')).toHaveText(name)
+    await expect(currentProject(page)).toHaveText(name)
   }
 
   await openProject('alpha')
@@ -90,11 +90,70 @@ test("shows what is going on in other projects in the switcher", async () => {
   await openProject('beta')
 
   await page.keyboard.press(`${modifier}+Shift+p`)
-  const options = page.getByRole('option')
-  await expect(options.first()).toContainText('alpha')
-  await expect(options.first().getByLabel('1 crashed')).toBeVisible()
-  await expect(options.last()).toContainText('current')
+  await expect(page.getByRole('option', { name: /^alpha/ }).getByLabel('1 crashed')).toBeVisible()
+  await expect(page.getByRole('option', { name: /^beta/ })).toContainText('current')
   await page.screenshot({ path: 'test-results/projects-activity.png' })
+
+  await close()
+  await rm(root, { recursive: true, force: true })
+})
+
+test('switches projects from their tiles and the projects menu, and opens a folder from the system picker', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  for (const name of ['alpha', 'beta', 'gamma']) await mkdir(join(root, name))
+
+  const { app, page, close } = await launchApp()
+  const banner = page.getByRole('banner')
+  async function openProject(name: string) {
+    await page.keyboard.press(`${modifier}+Shift+p`)
+    await page.getByRole('combobox').pressSequentially(`${root}/${name}/`)
+    await page.getByRole('option', { name: `Open ${root}/${name}/` }).click()
+    await expect(currentProject(page)).toHaveText(name)
+  }
+
+  await openProject('alpha')
+  await openProject('beta')
+  await banner.getByRole('button', { name: 'alpha' }).click()
+  await expect(currentProject(page)).toHaveText('alpha')
+  // Tiles stay in the order the projects were opened.
+  await expect(banner.locator('[data-id]:visible')).toHaveText(['alpha', 'beta'])
+
+  await banner.getByRole('button', { name: 'beta' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Close project' }).click()
+  await expect(banner.getByRole('button', { name: 'beta' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Projects' }).click()
+  await expect(page.getByRole('option', { name: /^alpha.*current$/ })).toBeVisible()
+  await page.getByRole('option', { name: /^beta/ }).click()
+  await expect(currentProject(page)).toHaveText('beta')
+
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, join(root, 'gamma'))
+  await page.getByRole('button', { name: 'Projects' }).click()
+  await page.getByRole('option', { name: /Open folder/ }).click()
+  await expect(currentProject(page)).toHaveText('gamma')
+
+  // Typing shows the search box and filters the projects, whatever the case.
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  await expect(page.getByPlaceholder('Filter projects, or type a path…')).not.toBeInViewport()
+  await page.keyboard.type('Alpha')
+  await expect(page.getByPlaceholder('Filter projects, or type a path…')).toBeInViewport()
+  await expect(page.getByRole('option').first()).toContainText('alpha')
+  await page.keyboard.press('Enter')
+  await expect(currentProject(page)).toHaveText('alpha')
+
+  // Each time the menu opens, its first row is highlighted.
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  await page.keyboard.press('End')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  await expect(page.getByRole('option').first()).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+
+  // Too narrow for every tile, the least recently active goes.
+  await page.setViewportSize({ width: 300, height: 600 })
+  await expect(banner.locator('[data-id]:visible')).toHaveText(['alpha', 'gamma'])
 
   await close()
   await rm(root, { recursive: true, force: true })

@@ -14,7 +14,7 @@ test('runs a shell in a terminal tab and restores its scrollback after a restart
 
   let { page, close } = await launchApp(dataDir)
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
 
   await expect(page.getByText('to open a tab')).toBeVisible()
@@ -52,7 +52,7 @@ test('refits a terminal split into a smaller tabset and follows the system theme
   const { page, close } = await launchApp()
   await page.emulateMedia({ colorScheme: 'light' })
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
   await expect(page.getByText('to open a tab')).toBeVisible()
   await page.keyboard.press(`${modifier}+t`)

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, devices, expect, test, webkit } from '@playwright/test'
 import { fakeCodex, openProject, send, startCodexSession } from './agent'
-import { launchApp } from './app'
+import { currentProject, launchApp } from './app'
 import { openRemoteAccess, pair, turnOnRemoteAccess } from './remote'
 
 for (const [name, browserType] of [['Chromium', chromium], ['WebKit', webkit]] as const) {
@@ -17,7 +17,7 @@ for (const [name, browserType] of [['Chromium', chromium], ['WebKit', webkit]] a
     const remote = await browser.newPage()
     await pair(page, remote, port)
 
-    await expect(remote.getByRole('banner')).toContainText('No project')
+    await expect(remote.getByText(/to open a folder/)).toBeVisible()
     await remote.getByRole('button', { name: 'Menu' }).click()
     await expect(remote.getByRole('menuitem', { name: 'About Escritoire' })).toBeVisible()
     await expect(remote.getByRole('menuitem', { name: 'Remote access' })).toHaveCount(0)
@@ -26,7 +26,7 @@ for (const [name, browserType] of [['Chromium', chromium], ['WebKit', webkit]] a
 
     // Kept across reloads.
     await remote.reload()
-    await expect(remote.getByRole('banner')).toContainText('No project')
+    await expect(remote.getByText(/to open a folder/)).toBeVisible()
 
     await openRemoteAccess(page)
     await page.getByRole('button', { name: 'Revoke' }).click()
@@ -50,26 +50,25 @@ test('a paired browser recovers in its own project when the connection returns',
   const browser = await chromium.launch()
   const remote = await browser.newPage()
   await pair(page, remote, port)
-  await expect(remote.getByRole('banner')).toContainText('beta')
+  await expect(currentProject(remote)).toHaveText('beta')
 
-  await remote.getByRole('banner').getByRole('button', { name: 'beta' }).click()
-  await remote.getByRole('option', { name: /^alpha/ }).click()
-  await expect(remote.getByRole('banner')).toContainText('alpha')
+  await remote.getByRole('banner').getByRole('button', { name: 'alpha' }).click()
+  await expect(currentProject(remote)).toHaveText('alpha')
   // The desktop was last to be active in beta until the browser moved, so make it the latest again.
   await page.keyboard.press('Escape')
   await page.keyboard.press(`${modifier}+Shift+p`)
   await page.getByRole('option', { name: /^beta/ }).click()
-  await expect(page.getByRole('banner')).toContainText('beta')
+  await expect(currentProject(page)).toHaveText('beta')
 
   await openRemoteAccess(page)
   await page.getByRole('button', { name: 'Turn off' }).click()
   await expect(remote.getByRole('status')).toHaveText('Reconnecting…')
-  await expect(remote.getByRole('banner')).toContainText('alpha')
+  await expect(currentProject(remote)).toHaveText('alpha')
 
   await page.getByLabel('Port').fill(String(port))
   await page.getByRole('button', { name: 'Turn on' }).click()
   await expect(remote.getByRole('status')).toHaveCount(0, { timeout: 15_000 })
-  await expect(remote.getByRole('banner')).toContainText('alpha')
+  await expect(currentProject(remote)).toHaveText('alpha')
 
   await browser.close()
   await close()
@@ -99,13 +98,16 @@ test('a phone drives a session from its own layout', async () => {
   const manifest = await context.request.get(`http://127.0.0.1:${port}/manifest.webmanifest`)
   expect(manifest.headers()['content-type']).toBe('application/manifest+json')
   expect((await context.request.get(`http://127.0.0.1:${port}/sw.js`)).ok()).toBe(true)
-  await phone.getByRole('button', { name: 'Inbox' }).click()
-  await expect(phone.getByRole('menuitem', { name: 'Add to Home Screen to get notifications' })).toBeVisible()
+  await phone.getByRole('banner').getByRole('button', { name: 'beta' }).click()
+  await expect(phone.getByRole('option', { name: 'Add to Home Screen to get notifications' })).toBeVisible()
+  // The search box opens a folder, as a phone has no folder picker.
+  await expect(phone.getByPlaceholder('Filter projects, or type a path…')).toBeVisible()
+  await expect(phone.getByRole('option', { name: /Open folder/ })).toHaveCount(0)
   await phone.keyboard.press('Escape')
   await expect(phone.locator('[data-workspace]')).toHaveCount(0)
 
   await phone.getByRole('banner').getByRole('button', { name: 'beta' }).click()
-  await phone.getByRole('option', { name: /^alpha/ }).click()
+  await phone.getByRole('option', { name: 'alpha', exact: true }).click()
   await expect(phone.getByRole('banner')).toContainText('alpha')
 
   await phone.getByRole('button', { name: 'New Codex session' }).click()
@@ -132,14 +134,7 @@ test('a phone drives a session from its own layout', async () => {
   await expect(phone.getByRole('button', { name: /^code/ })).toBeVisible()
   await phone.setViewportSize({ width: 390, height: 664 })
 
-  // A file from the switcher, edited in a view of its own.
-  await phone.getByRole('banner').getByRole('button', { name: 'alpha' }).click()
-  await phone.getByRole('combobox').fill('notes')
-  await phone.getByRole('option', { name: 'notes.txt' }).click()
-  await expect(phone.getByText('some notes')).toBeVisible()
-  await phone.getByRole('button', { name: 'Back' }).click()
-
-  // And from the file tree, which going back from the file returns to.
+  // A file from the file tree, in a view of its own, which going back returns to.
   await phone.getByRole('button', { name: 'Files' }).click()
   await phone.getByRole('treeitem', { name: 'notes.txt' }).click()
   await expect(phone.getByText('some notes')).toBeVisible()
@@ -167,7 +162,7 @@ test('a phone drives a session from its own layout', async () => {
 
   // A session with a desktop tab loses the tab too.
   await phone.getByRole('banner').getByRole('button', { name: 'alpha' }).click()
-  await phone.getByRole('option', { name: /^beta/ }).click()
+  await phone.getByRole('option', { name: 'beta', exact: true }).click()
   await phone.getByRole('button', { name: 'Close from the desk' }).click()
   await expect(page.getByRole('tab', { name: 'from the desk' })).toHaveCount(0)
 

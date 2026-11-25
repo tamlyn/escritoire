@@ -16,7 +16,7 @@ test('browses, edits and autosaves files, and shows changes made on disk', async
 
   let { page, close } = await launchApp(dataDir)
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
 
   const tree = page.getByRole('tree', { name: 'Files' })
@@ -84,7 +84,7 @@ test('creates scratch and named files, and renames them', async () => {
 
   const { page, close } = await launchApp(join(root, 'data'))
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
   const tree = page.getByRole('tree', { name: 'Files' })
   await expect(tree.getByRole('treeitem', { name: 'notes' })).toBeVisible()
@@ -139,14 +139,13 @@ test('opens files from the switcher and copies their paths', async () => {
   const { app, page, close } = await launchApp(dataDir)
   const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
   await page.locator('[data-workspace]').waitFor()
 
-  await page.keyboard.press(`${modifier}+Shift+p`)
-  // The dot keeps the project's random temp path from matching and taking the highlight.
+  await page.keyboard.press(`${modifier}+Shift+o`)
   await page.getByRole('combobox').fill('srvrt.ts')
-  await expect(page.getByRole('group', { name: 'Files' }).getByRole('option')).toHaveText(['src/server/routes.ts'])
+  await expect(page.getByRole('option')).toHaveText(['src/server/routes.ts'])
   await page.screenshot({ path: 'test-results/open-file.png' })
   await page.keyboard.press('Enter')
 
@@ -195,7 +194,7 @@ test('closes the selected tab with the close shortcut', async () => {
 
   const { page, close } = await launchApp(dataDir)
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
 
   const tree = page.getByRole('tree', { name: 'Files' })
@@ -221,7 +220,7 @@ test('shows images and PDFs', async () => {
 
   const { page, close } = await launchApp(join(root, 'data'))
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
 
   const tree = page.getByRole('tree', { name: 'Files' })

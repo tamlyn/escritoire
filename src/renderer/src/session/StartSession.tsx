@@ -4,7 +4,7 @@ import type { AgentKind, PastSession, SessionPointer } from '../../../shared/age
 import { api, errorMessage } from '../api'
 import { relativeTime } from '../lib/time'
 
-const agentNames: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex' }
+export const agentNames: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex' }
 export const startButton =
   'hover:bg-accent focus-visible:bg-selected flex h-9 items-center gap-3 rounded-sm px-2.5 text-left font-medium outline-none compact:h-11'
 

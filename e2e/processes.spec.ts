@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { launchApp } from './app'
+import { currentProject, launchApp } from './app'
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -23,7 +23,7 @@ test('runs package.json scripts from the gutter as supervised processes', async 
 
   let { page, close } = await launchApp(dataDir)
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
   await page.getByRole('tree').getByRole('treeitem', { name: 'package.json' }).click()
 
@@ -79,9 +79,9 @@ test('switches back to a project whose hidden process tab has scrollback', async
   const { page, close } = await launchApp()
   async function openProject(name: string) {
     await page.keyboard.press(`${modifier}+Shift+p`)
-    await page.getByRole('combobox').fill(`${root}/${name}/`)
+    await page.getByRole('combobox').pressSequentially(`${root}/${name}/`)
     await page.getByRole('option', { name: `Open ${root}/${name}/` }).click()
-    await expect(page.getByRole('banner')).toHaveText(name)
+    await expect(currentProject(page)).toHaveText(name)
   }
 
   await openProject('alpha')
@@ -94,7 +94,7 @@ test('switches back to a project whose hidden process tab has scrollback', async
   await openProject('beta')
   await page.keyboard.press(`${modifier}+Shift+p`)
   await page.getByRole('option', { name: /^alpha/ }).click()
-  await expect(page.getByRole('banner')).toHaveText('alpha')
+  await expect(currentProject(page)).toHaveText('alpha')
 
   // Once xterm looped forever here, writing the snapshot into the hidden tab, and the window froze.
   await page.getByRole('tab', { name: 'npm run spam' }).click()

@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { removeLauncherEnv } from '../src/main/shell-env'
 
+/** The tile of the project the window shows. */
+export const currentProject = (page: Page) => page.getByRole('banner').locator('[aria-current="page"]')
+
 export type RunningApp = { app: ElectronApplication; page: Page; close: () => Promise<void> }
 
 /**

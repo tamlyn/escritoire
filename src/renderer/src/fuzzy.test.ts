@@ -16,9 +16,9 @@ describe('fuzzyFinder', () => {
     expect(paths('jspk')).toEqual([])
   })
 
-  it('ignores case unless the query has capitals', () => {
-    expect(paths('Ma')).toEqual(['Makefile'])
+  it('ignores case, even when the query has capitals', () => {
     expect(paths('ma')).toContain('Makefile')
+    expect(paths('PKJS')).toEqual(['package.json'])
   })
 
   it('returns the first items, in order, for an empty query', () => {

@@ -56,8 +56,10 @@ export type Api = {
   removeProject(id: string): Promise<AppState>
   loadLayout(projectId: string): Promise<unknown>
   saveLayout(projectId: string, layout: unknown): Promise<void>
-  /** Directories matching a partially typed path, for completion in the project switcher. */
+  /** Directories matching a partially typed path, for completion in the projects menu. */
   completeDirectory(partialPath: string): Promise<string[]>
+  /** For showing paths under it with `~`. */
+  homeDirectory(): Promise<string>
 
   listPastSessions(projectId: string): Promise<PastSession[]>
   createSession(projectId: string, agent: AgentKind): Promise<SessionPointer>
@@ -190,6 +192,7 @@ const apiMethodSet: Record<keyof Api, true> = {
   loadLayout: true,
   saveLayout: true,
   completeDirectory: true,
+  homeDirectory: true,
   listPastSessions: true,
   createSession: true,
   openSession: true,

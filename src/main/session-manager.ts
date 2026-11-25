@@ -28,8 +28,8 @@ type ProjectWork = { work: Work; loading: Map<string, Promise<Session>> }
 
 type CommandList = { latest?: SlashCommand[]; loading?: Promise<SlashCommand[]> }
 
-/** An unread session that isn't loaded: left so when the app quit or its project closed. */
-type UnreadSession = { projectId: string; pointer: SessionPointer; title: string }
+/** A session in a tab that isn't loaded: not shown since launch, or its project closed. */
+type UnloadedSession = { projectId: string; pointer: SessionPointer; title: string; unread: boolean }
 
 type Session = {
   projectId: string
@@ -71,7 +71,7 @@ const titleLength = 60
 export class SessionManager {
   private readonly sessions = new Map<string, Session>()
   /** By agent session id. Replaced by the session once it loads. */
-  private readonly unread = new Map<string, UnreadSession>()
+  private readonly unloaded = new Map<string, UnloadedSession>()
   /** Queued messages a client is editing, which wait until it finishes. */
   private readonly heldMessages = new Set<string>()
   /**
@@ -115,26 +115,31 @@ export class SessionManager {
             ? 'unread'
             : null,
     }))
-    const unread = [...this.unread.values()].map((s): SessionSummary => ({
+    const unloaded = [...this.unloaded.values()].map((s): SessionSummary => ({
       ...s.pointer,
       projectId: s.projectId,
       title: s.title,
       status: 'idle',
-      attention: 'unread',
+      attention: s.unread ? 'unread' : null,
     }))
-    return [...loaded, ...unread]
+    return [...loaded, ...unloaded]
   }
 
   /**
-   * Sessions load only when a client shows them, so at startup this finds the
-   * unread sessions in a project's tabs for the summaries. Sessions without a
-   * tab were dismissed. Nothing can be waiting, since agents only resume when
-   * sent a message.
+   * Sessions load only when a client shows them, so at startup this lists the
+   * sessions in a project's tabs for the summaries, read or not. Sessions
+   * without a tab were dismissed. Nothing can be waiting, since agents only
+   * resume when sent a message.
    */
-  async restoreUnread(projectId: string, tabs: Set<string>): Promise<void> {
+  async restoreTabs(projectId: string, tabs: Set<string>): Promise<void> {
     for (const [agentSessionId, record] of Object.entries(await this.deps.store.list(projectId))) {
-      if (!tabs.has(agentSessionId) || record.lastTurnEndedAt <= record.lastSeenAt || this.sessions.has(agentSessionId)) continue
-      this.unread.set(agentSessionId, { projectId, pointer: { agent: record.agent, agentSessionId }, title: record.title })
+      if (!tabs.has(agentSessionId) || this.sessions.has(agentSessionId)) continue
+      this.unloaded.set(agentSessionId, {
+        projectId,
+        pointer: { agent: record.agent, agentSessionId },
+        title: record.title,
+        unread: record.lastTurnEndedAt > record.lastSeenAt,
+      })
     }
     this.broadcastSummaries()
   }
@@ -453,11 +458,12 @@ export class SessionManager {
       void loading.catch(() => {}).then(() => this.closeSession(pointer))
       return
     }
-    const unread = this.unread.get(pointer.agentSessionId)
-    if (!unread || this.removed.has(unread.projectId)) return
-    this.unread.delete(pointer.agentSessionId)
+    const unloaded = this.unloaded.get(pointer.agentSessionId)
+    if (!unloaded || this.removed.has(unloaded.projectId)) return
+    this.unloaded.delete(pointer.agentSessionId)
     this.broadcastSummaries()
-    const { projectId } = unread
+    if (!unloaded.unread) return
+    const { projectId } = unloaded
     const seenAt = this.now()
     this.project(projectId).work
       .run(async () => {
@@ -478,16 +484,19 @@ export class SessionManager {
 
   /**
    * Stops the project's agents, cancels its loads and waits for its saves.
-   * Its unread sessions stay listed, as they would after a restart.
+   * Its sessions stay listed, as they would after a restart.
    */
   async closeProject(projectId: string): Promise<void> {
     const project = this.projects.get(projectId)
     this.projects.delete(projectId)
     const closing = [...this.sessions.values()].filter((session) => session.projectId === projectId)
     for (const { pointer, record } of closing) {
-      if (record.lastTurnEndedAt > record.lastSeenAt) {
-        this.unread.set(pointer.agentSessionId, { projectId, pointer, title: record.title })
-      }
+      this.unloaded.set(pointer.agentSessionId, {
+        projectId,
+        pointer,
+        title: record.title,
+        unread: record.lastTurnEndedAt > record.lastSeenAt,
+      })
     }
     for (const session of closing) this.stop(session)
     await project?.work.close()
@@ -496,13 +505,13 @@ export class SessionManager {
       this.deps.store.put(session.projectId, session.pointer.agentSessionId, session.record)))
   }
 
-  /** Closes the project for good, so unlike closing it, its unread sessions and records go too. */
+  /** Closes the project for good, so unlike closing it, its listed sessions and records go too. */
   async removeProject(projectId: string): Promise<void> {
     this.removed.add(projectId)
     try {
       await this.closeProject(projectId)
     } finally {
-      for (const [id, unread] of this.unread) if (unread.projectId === projectId) this.unread.delete(id)
+      for (const [id, unloaded] of this.unloaded) if (unloaded.projectId === projectId) this.unloaded.delete(id)
       this.broadcastSummaries()
       await this.deps.store.deleteProject(projectId)
     }
@@ -639,7 +648,7 @@ export class SessionManager {
     }
     signal.throwIfAborted()
     this.sessions.set(pointer.agentSessionId, session)
-    this.unread.delete(pointer.agentSessionId)
+    this.unloaded.delete(pointer.agentSessionId)
     return session
   }
 

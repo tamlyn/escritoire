@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { type ApiConnection, connectApi } from '../src/shared/api-client'
 import { fakeCodex, openProject, send, startCodexSession } from './agent'
-import { launchApp } from './app'
+import { currentProject, launchApp } from './app'
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -15,9 +15,9 @@ test('gives another client its own active project, and moves the window off a pr
   const { page, close } = await launchApp()
 
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${root}/alpha/`)
+  await page.getByRole('combobox').pressSequentially(`${root}/alpha/`)
   await page.getByRole('option', { name: `Open ${root}/alpha/` }).click()
-  await expect(page.getByRole('banner')).toHaveText('alpha')
+  await expect(currentProject(page)).toHaveText('alpha')
 
   // A second client, as a phone will be, using the window's own connection.
   const other = connectApi(page.evaluate<ApiConnection>('window.desktop.apiConnection()'))
@@ -29,10 +29,10 @@ test('gives another client its own active project, and moves the window off a pr
   await page.keyboard.press(`${modifier}+Shift+p`)
   await expect(page.getByRole('option', { name: /^beta/ })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('banner')).toHaveText('alpha')
+  await expect(currentProject(page)).toHaveText('alpha')
 
   await other.api.closeProject(alpha.activeProjectId!)
-  await expect(page.getByRole('banner')).toHaveText('beta')
+  await expect(currentProject(page)).toHaveText('beta')
 
   other.close()
   await close()
@@ -56,11 +56,11 @@ test('keeps the session tabs of a project another client closes', async () => {
   await other.api.openProject(join(root, 'beta'))
   // Its sessions stop before the window hears the project closed.
   await other.api.closeProject(state.activeProjectId!)
-  await expect(page.getByRole('banner')).toContainText('beta')
+  await expect(currentProject(page)).toHaveText('beta')
 
   await page.keyboard.press(`${modifier}+Shift+p`)
   await page.getByRole('option', { name: /^alpha/ }).click()
-  await expect(page.getByRole('banner')).toContainText('alpha')
+  await expect(currentProject(page)).toHaveText('alpha')
   await expect(page.getByRole('tab', { name: 'hello' })).toBeVisible()
 
   other.close()

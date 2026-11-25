@@ -22,7 +22,7 @@ test('summarises changes and history, and follows changes made elsewhere', async
 
   const { page, close } = await launchApp(join(root, 'data'))
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
 
   await page.getByRole('button', { name: /main.*2 files changed/ }).click()
@@ -76,7 +76,7 @@ test('marks changes in the file tree, and shows history, commits, branches and b
 
   const { page, close } = await launchApp(join(root, 'data'))
   await page.keyboard.press(`${modifier}+Shift+p`)
-  await page.getByRole('combobox').fill(`${project}/`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
   await page.getByRole('option', { name: `Open ${project}/` }).click()
 
   const tree = page.getByRole('tree', { name: 'Files' })

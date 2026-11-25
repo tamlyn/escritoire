@@ -17,7 +17,8 @@ export function fuzzyFinder<T>(
   const fzf = new Fzf<readonly unknown[]>(items, {
     selector: (item) => options.path(item as T),
     limit: options.limit,
-    casing: 'smart-case',
+    // Not smart case: a phone's keyboard capitalises the first letter.
+    casing: 'case-insensitive',
     tiebreakers: [byMatchInName, byLengthAsc],
   })
   return (query) => fzf.find(query).map(({ item, positions }) => ({ item: item as T, positions }))

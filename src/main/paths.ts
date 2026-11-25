@@ -17,7 +17,8 @@ const maxCompletions = 20
 
 export async function completeDirectory(partialPath: string): Promise<string[]> {
   const expanded = expandHome(partialPath)
-  const endsWithSeparator = expanded.endsWith('/')
+  // Of the input, since expanding `~/` drops its separator.
+  const endsWithSeparator = partialPath.endsWith('/')
   const parent = endsWithSeparator ? expanded : dirname(expanded)
   const prefix = endsWithSeparator ? '' : basename(expanded).toLowerCase()
 

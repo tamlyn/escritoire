@@ -12,13 +12,13 @@ Noticed using Escritoire day to day (November 2026).
 
 - **Several windows**, each showing one project. Per-client state already makes each window just another client. This amends decision 7 (one project in view per window rather than per app), which HISTORY.md should say when built.
 - Git graph view can get very wide - need a better layout algorithm.
-- Inbox update:
-  - Group by project, in project open recency order
-  - Show any read but still open sessions with a grey dot
-  - Keep the notification badge as it is now (unread and questions)
-  - Sessions only leave the inbox once their tab is closed
 - Unicode in terminal?
+- Container tab type?
+- Tell agent not to use process manager for tests and lint runs, unless in watch mode
+
+### File tree
 - When does file tree update?
+- Open folder in Finder
 
 ### Sessions
 - Lissajou - seems to repeat, maybe use irrational ratio, or have the ration vary over time? Does the 3 particle animation ever repeat?
@@ -27,12 +27,12 @@ Noticed using Escritoire day to day (November 2026).
 - Bug: cannot click close on maximised table because the buttons are covered by the header bar?
 - Queuing a message should scroll the main session, else it covers the working indicator
 - Queued messages only come at the end of a turn?
+- Bug: switching projects loses images on draft messages
+- Show cache time -1 min: 60m instead of "Warm", 59m instead of 60m, >1m instead of 1m.
 
 ### Open and dialogs
-- Create new project
 - Auto-complete project names from any sibling of an existing project
 - CLI command to open file from terminal
-- Open project dialog remembers focus between opens, which also implies scroll position, which is unexptected if you open the dialog and it's scrolled to the bottom
 
 ### Editor
 - Dropping a file from the tree onto the tabs opens it where it was dropped, including in a new split, as if it had been opened and its tab dragged there.
@@ -41,8 +41,9 @@ Noticed using Escritoire day to day (November 2026).
 - Move line up/down keyboard shortcut
 - Don't ask for confirmation to open links
 - Edit images when editing a message
-- Tab should indent, not move focus
+- Tab should indent (or accept suggestion), not move focus
 - Show line diff when hovering gutter a-la-IntelliJ
+- DB results - how to see untruncated content?
 
 ### Process manager
 - Terminal shortcut to start command in process manager

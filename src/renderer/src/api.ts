@@ -6,7 +6,7 @@ declare global {
   interface Window {
     flushEdits: () => Promise<void>
     /** Only in the desktop window. */
-    desktop?: { apiConnection(): Promise<ApiConnection> }
+    desktop?: { apiConnection(): Promise<ApiConnection>; chooseFolder(): Promise<string | null> }
   }
 }
 

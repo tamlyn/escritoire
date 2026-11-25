@@ -249,7 +249,7 @@ function appendText(item: Item, text: string): Item {
   }
 }
 
-/** What the tab strip and project switcher show for a session. */
+/** What the tab strip and projects menu show for a session. */
 export type SessionSummary = SessionPointer & {
   projectId: string
   title: string

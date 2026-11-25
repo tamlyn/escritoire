@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import icon from '../../build/icon.png?asset'
@@ -90,6 +91,7 @@ function createApi(client: Client, { clients, remote, push, projects, sessions, 
     loadLayout: (projectId) => projects.loadLayout(projectId),
     saveLayout: (projectId, layout) => projects.saveLayout(projectId, layout),
     completeDirectory,
+    homeDirectory: async () => homedir(),
     listPastSessions: (projectId) => sessions.listPastSessions(projectId),
     createSession: (projectId, agent) => sessions.createSession(projectId, agent),
     openSession: (projectId, session) => clients.openSession(client, projectId, session),
@@ -392,7 +394,7 @@ void app.whenReady().then(async () => {
     },
   })
   await Promise.all(projects.getState().projects.map(async (p) => {
-    await sessions.restoreUnread(p.id, await projects.sessionTabs(p.id)).catch(console.error)
+    await sessions.restoreTabs(p.id, await projects.sessionTabs(p.id)).catch(console.error)
   }))
   const fileLists = new FileLists(async (projectId) =>
     (await gitFiles(projects.getProject(projectId).path)) ?? files.listAllFiles(projectId))
@@ -489,5 +491,12 @@ void app.whenReady().then(async () => {
     })()
   })
   ipcMain.handle('apiConnection', (): ApiConnection => ({ url: server.url, token: desktopToken }))
+  ipcMain.handle('chooseFolder', async (event): Promise<string | null> => {
+    // `createDirectory` gives macOS's picker its New Folder button, which is how a new project starts.
+    const options: Electron.OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] }
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
   attention.attach(createWindow())
 })

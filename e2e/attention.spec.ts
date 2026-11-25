@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, type ElectronApplication, type Page, test } from '@playwright/test'
 import { fakeCodex, openProject, send, startCodexSession } from './agent'
-import { launchApp } from './app'
+import { currentProject, launchApp } from './app'
 
 async function setUp() {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
@@ -32,13 +32,14 @@ test('tells the user when a session in another project finishes', async () => {
   await expect(inbox(page)).toHaveCount(0)
 
   agent.release()
-  await expect(inbox(page)).toHaveAccessibleName('1 session needs you')
+  await expect(inbox(page)).toHaveAccessibleName('Projects: 1 session needs you')
   await expect.poll(() => badge(app)).toBe(1)
+  await expect(page.getByRole('banner').getByRole('button', { name: /alpha/ }).getByLabel('Unread')).toBeVisible()
   await expect.poll(() => notifications(app)).toEqual([{ title: 'alpha', body: 'hold has finished' }])
 
   await inbox(page).click()
-  await page.getByRole('menuitem', { name: /hold.*alpha/ }).click()
-  await expect(page.getByRole('banner')).toContainText('alpha')
+  await page.getByRole('group', { name: 'alpha' }).getByRole('option', { name: /hold/ }).click()
+  await expect(currentProject(page)).toHaveText('alpha')
   await expect(page.getByText('Reply to: hold')).toBeVisible()
   await expect(inbox(page)).toHaveCount(0)
   await expect.poll(() => badge(app)).toBe(0)
@@ -54,19 +55,19 @@ test('shows a session waiting for input, and clicking its notification goes to i
   await startCodexSession(page)
   await send(page, 'permission')
   await expect(page.getByText('Delete the build directory?')).toBeVisible()
-  await expect(inbox(page)).toHaveAccessibleName('1 session needs you')
+  await expect(inbox(page)).toHaveAccessibleName('Projects: 1 session needs you')
   await openProject(page, beta)
 
-  await expect(inbox(page)).toHaveAccessibleName('1 session needs you')
+  await expect(inbox(page)).toHaveAccessibleName('Projects: 1 session needs you')
   await inbox(page).click()
-  await expect(page.getByRole('menuitem', { name: /permission.*alpha/ }).getByLabel('Waiting for input')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'alpha' }).getByRole('option', { name: /permission/ }).getByLabel('Waiting for input')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect.poll(() => notifications(app)).toEqual([{ title: 'alpha', body: 'permission needs your input' }])
 
   await app.evaluate(() => {
     (globalThis as unknown as { e2eNotifications: Electron.Notification[] }).e2eNotifications[0]!.emit('click')
   })
-  await expect(page.getByRole('banner')).toContainText('alpha')
+  await expect(currentProject(page)).toHaveText('alpha')
   await page.getByRole('button', { name: 'Allow once' }).click()
   await expect(page.getByText('Decision: accept')).toBeVisible()
   await expect(inbox(page)).toHaveCount(0)
@@ -88,10 +89,10 @@ test('keeps a session unread across a restart until it is seen', async () => {
 
   await close()
   ;({ page, close } = await launchApp(dataDir, agent.env))
-  await expect(page.getByRole('banner')).toContainText('beta')
-  await expect(inbox(page)).toHaveAccessibleName('1 session needs you')
+  await expect(currentProject(page)).toHaveText('beta')
+  await expect(inbox(page)).toHaveAccessibleName('Projects: 1 session needs you')
   await inbox(page).click()
-  await page.getByRole('menuitem', { name: /hold.*alpha/ }).click()
+  await page.getByRole('group', { name: 'alpha' }).getByRole('option', { name: /hold/ }).click()
   await expect(page.getByText('Reply to: hold')).toBeVisible()
   await expect(inbox(page)).toHaveCount(0)
 
