@@ -118,6 +118,10 @@ test('a phone drives a session from its own layout', async () => {
   await composer.fill('code\n\n```js\nconst long = "' + 'x'.repeat(300) + '"\n```')
   await phone.getByRole('button', { name: 'Send' }).click()
   await expect(phone.getByText('Reply to: code')).toBeVisible()
+  const copy = phone.locator('.is-assistant').getByRole('button', { name: 'Copy as Markdown', exact: true })
+  await expect(copy).toHaveCSS('opacity', '1')
+  await copy.tap()
+  await expect(phone.locator('.is-assistant').getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
 
   // Long lines scroll inside their block rather than widening the page.
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

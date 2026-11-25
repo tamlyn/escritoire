@@ -1,8 +1,9 @@
-import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import type { ContextUsage, PlanLimit, SessionPointer } from '../../../shared/agent'
 import { api } from '../api'
+import { fiveHourWarning } from './usage-time'
 
 const categoryColors = ['bg-blue-500', 'bg-orange-500', 'bg-emerald-500', 'bg-violet-500', 'bg-pink-500', 'bg-cyan-500', 'bg-lime-500']
 const reservedColor = 'bg-muted-foreground/40'
@@ -26,13 +27,26 @@ export function UsageIndicator({ pointer, usage, limits }: { pointer: SessionPoi
     if (inside) setOpen(true)
     else closeTimer.current = setTimeout(() => setOpen(false), closeDelayMs)
   }
+  const sessionLimit = limits?.find((limit) => limit.label === 'Current session')
+  const [clock, setClock] = useState(Date.now)
+  useEffect(() => {
+    if (!sessionLimit?.resetsAt) return
+    setClock(Date.now())
+    const timer = setInterval(() => setClock(Date.now()), 15_000)
+    return () => clearInterval(timer)
+  }, [sessionLimit])
   if (!usage && !limits?.length) return null
   const fraction = usage?.contextWindow ? usage.contextTokens / usage.contextWindow : undefined
+
+  const warning = fiveHourWarning(sessionLimit, clock)
+  const warningLabel = warning === 'low'
+    ? 'Less than 10% of five-hour allowance remains'
+    : warning === 'projected' ? 'Five-hour allowance projected to run out before reset' : undefined
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        aria-label="Context and plan usage"
+        aria-label={warningLabel ? `Context and plan usage. ${warningLabel}` : 'Context and plan usage'}
         className="hover:bg-accent hover:text-foreground data-[state=open]:bg-selected data-[state=open]:text-foreground flex h-6 items-center gap-1.5 rounded-sm px-1.5 outline-none"
         onPointerEnter={hover(true)}
         onPointerLeave={hover(false)}
@@ -41,13 +55,8 @@ export function UsageIndicator({ pointer, usage, limits }: { pointer: SessionPoi
           if ((event.nativeEvent as PointerEvent).pointerType === 'mouse') event.preventDefault()
         }}
       >
-        {fraction !== undefined ? (
-          <Doughnut fraction={fraction} />
-        ) : usage ? (
-          `${compact(usage.contextTokens)} context`
-        ) : (
-          'Usage'
-        )}
+        {(fraction !== undefined || warning) && <Doughnut fraction={fraction ?? 0} warning={warning} />}
+        {fraction === undefined && (usage ? `${compact(usage.contextTokens)} context` : 'Usage')}
       </PopoverTrigger>
       <PopoverContent
         side="top"
@@ -59,6 +68,7 @@ export function UsageIndicator({ pointer, usage, limits }: { pointer: SessionPoi
         // Focusing the trigger on close would dismiss the cache popover the pointer moved on to, and take focus from the composer.
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
+        {warningLabel && <p className={warning === 'low' ? 'text-destructive' : 'text-amber-600 dark:text-amber-400'}>{warningLabel}</p>}
         {usage && <ContextSection usage={usage} />}
         {limits && limits.length > 0 && (
           <section className="space-y-3">
@@ -73,13 +83,13 @@ export function UsageIndicator({ pointer, usage, limits }: { pointer: SessionPoi
   )
 }
 
-function Doughnut({ fraction }: { fraction: number }) {
+function Doughnut({ fraction, warning }: { fraction: number; warning: ReturnType<typeof fiveHourWarning> }) {
   const radius = 6
   const circumference = 2 * Math.PI * radius
   // Compaction usually comes well before a large window fills, so the low end is stretched to stay legible.
   const filled = Math.min(fraction, 1) ** 0.7 * circumference
   return (
-    <svg viewBox="0 0 16 16" className="size-4 -rotate-90">
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 -rotate-90">
       <circle cx="8" cy="8" r={radius} fill="none" strokeWidth="3" className="stroke-muted-foreground/25" />
       <circle
         cx="8"
@@ -90,6 +100,7 @@ function Doughnut({ fraction }: { fraction: number }) {
         strokeDasharray={`${filled} ${circumference}`}
         className={fraction >= 0.8 ? 'stroke-amber-500' : 'stroke-blue-500'}
       />
+      {warning && <circle cx="8" cy="8" r="3" className={warning === 'low' ? 'fill-red-500' : 'fill-amber-500'} />}
     </svg>
   )
 }

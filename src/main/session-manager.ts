@@ -243,7 +243,7 @@ export class SessionManager {
    * with that message changed, as a new session that clients showing this one
    * follow. The original stays as it was, to resume from past sessions.
    */
-  async editMessage(pointer: SessionPointer, itemId: string, text: string): Promise<void> {
+  async editMessage(pointer: SessionPointer, itemId: string, input: UserInput): Promise<void> {
     const session = this.get(pointer)
     if (session.view.status === 'working') throw new Error('Stop the agent before editing a message.')
     const item = session.view.items.find((candidate) => candidate.id === itemId)
@@ -256,7 +256,7 @@ export class SessionManager {
         return id
       })
       const fork = await this.load(projectId, { agent: pointer.agent, agentSessionId })
-      this.dispatch(fork, { text, images: item.images ?? [] })
+      this.dispatch(fork, input)
       // Sent rather than applied, which would move this session to the new id rather than leave it be.
       session.seq++
       this.deps.send('sessionEvent', { agentSessionId: pointer.agentSessionId, seq: session.seq, event: { type: 'conversationReset', agentSessionId } })

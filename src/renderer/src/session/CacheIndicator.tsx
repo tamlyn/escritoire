@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 import type { ContextUsage, SessionPointer } from '../../../shared/agent'
 import { api, errorMessage } from '../api'
+import { cacheCountdown } from './usage-time'
 
 /** Cache lifetime after the latest request, with a manual request to refresh it. */
 export function CacheIndicator({ pointer, usage, working }: { pointer: SessionPointer; usage: ContextUsage; working: boolean }) {
@@ -13,15 +14,15 @@ export function CacheIndicator({ pointer, usage, working }: { pointer: SessionPo
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [clock, setClock] = useState(Date.now)
   useEffect(() => {
-    const timer = setInterval(() => setClock(Date.now()), 15_000)
+    const timer = setInterval(() => setClock(Date.now()), 1000)
     return () => { clearInterval(timer); clearTimeout(closeTimer.current) }
   }, [])
 
   const estimated = pointer.agent === 'codex'
   const ttl = estimated ? 30 * 60_000 : usage.cacheTtlMs ?? 5 * 60_000
   const expiresAt = usage.at + ttl
-  const now = Math.max(clock, usage.at)
-  const warm = working || now < expiresAt
+  const countdown = cacheCountdown(usage.at, ttl, clock)
+  const warm = countdown !== 'Cold'
   const guessed = estimated || !usage.cacheTtlMs
   // As with context usage, mouse hover opens it and a touch tap toggles it.
   const hover = (inside: boolean) => (event: ReactPointerEvent) => {
@@ -53,8 +54,8 @@ export function CacheIndicator({ pointer, usage, working }: { pointer: SessionPo
       >
         <span className={cn('size-1.5 rounded-full', warm ? 'bg-primary' : 'bg-muted-foreground/40')} />
         <span>
-          {working ? 'Warm' : warm ? `${Math.ceil((expiresAt - now) / 60_000)}m` : 'Cold'}
-          {estimated && !working ? '?' : ''}
+          {countdown}
+          {estimated ? '?' : ''}
         </span>
       </PopoverTrigger>
       <PopoverContent
@@ -83,7 +84,6 @@ export function CacheIndicator({ pointer, usage, working }: { pointer: SessionPo
           {estimated
             ? 'Assumes a 30-minute lifetime after the last request. Codex does not report expiry; actual retention may differ.'
             : `${ttl / 60_000}-minute lifetime after each request${usage.cacheTtlMs ? '' : ' (assumed)'}.`}
-          {working && ' Requests during this turn keep it warm.'}
         </p>
         {warm ? (
           <div className="flex items-center gap-3 border-t pt-3">
@@ -97,7 +97,7 @@ export function CacheIndicator({ pointer, usage, working }: { pointer: SessionPo
         ) : (
           <div className="flex flex-col items-start gap-2 border-t pt-3">
             <p className="text-muted-foreground">Start a new session from your messages and the agent's last reply, rather than resending the whole conversation to an empty cache.</p>
-            <Button type="button" variant="outline" size="xs" disabled={sending} onClick={() => void request(() => api.continueInNewSession(pointer))}>Continue in new session</Button>
+            <Button type="button" variant="outline" size="xs" disabled={working || sending} onClick={() => void request(() => api.continueInNewSession(pointer))}>Continue in new session</Button>
           </div>
         )}
         {error && <p role="alert" className="text-destructive">{error}</p>}

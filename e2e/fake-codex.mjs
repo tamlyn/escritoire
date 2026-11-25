@@ -134,7 +134,7 @@ function startTurn(params) {
   // After the response, as Codex answers turn/start before the turn's events.
   setImmediate(() => {
     notify('turn/started', turn.threadId, { turn: { id: turn.id } })
-    complete(turn, { type: 'userMessage', id: randomUUID(), content: [{ type: 'text', text }] })
+    complete(turn, { type: 'userMessage', id: randomUUID(), content: params.input.filter(({ type }) => type === 'text' || type === 'image') })
     void play(turn, text)
   })
   return { turn: { id: turn.id } }

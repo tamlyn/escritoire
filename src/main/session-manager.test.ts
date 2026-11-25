@@ -424,7 +424,7 @@ describe('SessionManager', () => {
     runs[0]!.emit({ type: 'titleChanged', title: 'Bug fix' })
     runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
 
-    await manager.editMessage(pointer, 'u2', 'Add a test')
+    await manager.editMessage(pointer, 'u2', { text: 'Add a test', images: [] })
 
     expect(runs[1]!.options.agentSessionId).toBe('fork-1')
     expect(manager.summaries()).toEqual([
@@ -475,7 +475,7 @@ describe('SessionManager', () => {
     const pointer = { agent: 'claude' as const, agentSessionId: 'original' }
     await manager.openSession('p1', pointer)
 
-    const results = await Promise.allSettled([manager.editMessage(pointer, 'u1', 'Fix it'), manager.editMessage(pointer, 'u1', 'Fix it')])
+    const results = await Promise.allSettled([manager.editMessage(pointer, 'u1', { text: 'Fix it', images: [] }), manager.editMessage(pointer, 'u1', { text: 'Fix it', images: [] })])
 
     expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected'])
     expect(runs).toHaveLength(1)
@@ -487,7 +487,7 @@ describe('SessionManager', () => {
     await manager.openSession('p1', pointer)
     manager.sendMessage(pointer, say('Hello'))
 
-    await expect(manager.editMessage(pointer, 'u1', 'Fix it')).rejects.toThrow('Stop the agent')
+    await expect(manager.editMessage(pointer, 'u1', { text: 'Fix it', images: [] })).rejects.toThrow('Stop the agent')
   })
 
   it('holds a scheduled message until its time, and what is sent meanwhile behind it', async () => {

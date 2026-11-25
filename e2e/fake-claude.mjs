@@ -5,7 +5,7 @@
 // else is answered straight away. Only what the IDE asks of Claude Code is here:
 // it keeps no transcript, so sessions don't resume.
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 
@@ -54,14 +54,24 @@ function control(requestId, request) {
 let turn
 let initialised = false
 
-function playTurn(text) {
+async function playTurn(text) {
   if (!initialised) {
     initialised = true
     send({ type: 'system', subtype: 'init', session_id: sessionId, uuid: randomUUID(), model, permissionMode, cwd: process.cwd(), tools: [], mcp_servers: [], slash_commands: [], apiKeySource: 'none' })
   }
   const scripted = script.turns[text] ?? { steps: [{ text: `Reply to: ${text}` }] }
   let interrupted = false
-  turn = { interrupt: () => (interrupted = true) }
+  const followUps = []
+  turn = { followUps, interrupt: () => (interrupted = true) }
+  const waitForRelease = () => new Promise((resolveRelease) => {
+    const release = join(dir, 'release')
+    const timer = setInterval(() => {
+      if (!interrupted && !existsSync(release)) return
+      clearInterval(timer)
+      if (existsSync(release)) rmSync(release)
+      resolveRelease()
+    }, 20)
+  })
   const usage = { input_tokens: 6, output_tokens: 410, cache_read_input_tokens: 41200, cache_creation_input_tokens: 5700, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5700 } }
   const assistant = (block) =>
     send({ type: 'assistant', message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model, content: [block], usage }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() })
@@ -74,8 +84,13 @@ function playTurn(text) {
       // Paths are given relative to the project, as Claude Code's tools take absolute ones.
       const input = step.input.file_path ? { ...step.input, file_path: resolve(step.input.file_path) } : step.input
       assistant({ type: 'tool_use', id, name: step.tool, input })
+      if (step.hold) await waitForRelease()
       send({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: step.result ?? '' }] }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() })
+      for (const message of followUps.splice(0)) {
+        send({ ...message, parent_tool_use_id: null, session_id: sessionId })
+      }
     }
+    if (interrupted) break
   }
   const finish = () => {
     turn = undefined
@@ -86,21 +101,22 @@ function playTurn(text) {
       modelUsage: { [model]: { contextWindow: 1_000_000 } },
     })
   }
-  if (!scripted.hold) return finish()
-  // Keeps working until the test writes the release file or the user interrupts.
-  const release = join(dir, 'release')
-  const timer = setInterval(() => {
-    if (!interrupted && !existsSync(release)) return
-    clearInterval(timer)
-    if (existsSync(release)) rmSync(release)
-    finish()
-  }, 20)
+  if (scripted.hold && !interrupted) await waitForRelease()
+  finish()
+  for (const message of followUps) await playTurn(promptText(message))
 }
 
 createInterface({ input: process.stdin }).on('line', (line) => {
   const message = JSON.parse(line)
   if (message.type === 'control_request') return control(message.request_id, message.request)
   if (message.type !== 'user') return
-  const { content } = message.message
-  playTurn(typeof content === 'string' ? content : content.filter((block) => block.type === 'text').map((block) => block.text).join('\n'))
+  appendFileSync(join(dir, 'messages.jsonl'), JSON.stringify(promptText(message)) + '\n')
+  if (turn) turn.followUps.push(message)
+  else void playTurn(promptText(message))
 })
+
+
+function promptText(message) {
+  const { content } = message.message
+  return typeof content === 'string' ? content : content.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
+}

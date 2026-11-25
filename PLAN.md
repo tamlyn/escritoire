@@ -22,13 +22,7 @@ Noticed using Escritoire day to day (November 2026).
 
 ### Sessions
 - Lissajou - seems to repeat, maybe use irrational ratio, or have the ration vary over time? Does the 3 particle animation ever repeat?
-- Copy response markdown button - where to put it? maybe overlaid on the response, but shown on hover?
-- Add a 5-hr limit warning light - if the current usage suggests 100% will be reached before the reset time, show the centre of the context donut as amber, if the remaining 5hr usage is less than 10%, show it red
 - Bug: cannot click close on maximised table because the buttons are covered by the header bar?
-- Queuing a message should scroll the main session, else it covers the working indicator
-- Queued messages only come at the end of a turn?
-- Bug: switching projects loses images on draft messages
-- Show cache time -1 min: 60m instead of "Warm", 59m instead of 60m, >1m instead of 1m.
 
 ### Open and dialogs
 - Auto-complete project names from any sibling of an existing project
@@ -40,7 +34,6 @@ Noticed using Escritoire day to day (November 2026).
 - Wrapping long lines in the editor
 - Move line up/down keyboard shortcut
 - Don't ask for confirmation to open links
-- Edit images when editing a message
 - Tab should indent (or accept suggestion), not move focus
 - Show line diff when hovering gutter a-la-IntelliJ
 - DB results - how to see untruncated content?

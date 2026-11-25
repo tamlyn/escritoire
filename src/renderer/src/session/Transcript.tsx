@@ -17,16 +17,23 @@ import {
 import { cn } from '@/lib/utils'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CheckIcon, ChevronRightIcon, CopyIcon, PencilIcon } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
-import type { ImageAttachment, Item, ToolView } from '../../../shared/agent'
+import { type ComponentProps, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ImageAttachment, Item, QueuedMessage, ToolView, UserInput } from '../../../shared/agent'
 import { fileLinkProps, useOpenFile } from './FileLinks'
+import { useStickToBottomContext } from 'use-stick-to-bottom'
+import { Button } from '@/components/ui/button'
+import { errorMessage } from '../api'
+import { useIsCompact } from '../phone/compact'
+import { AttachmentPreview } from './AttachmentPreview'
+import { imageFiles, imageUrl, prepareImages } from './images'
 import { WorkingAnimation } from './WorkingAnimation'
 
-/** `onEdit` sends new text in place of a past message of the user's; leave it out while that can't be done. */
-export function Transcript({ items, working, onEdit }: {
+/** `onEdit` sends an updated copy of a past message of the user's; leave it out while that can't be done. */
+export function Transcript({ items, working, queued, onEdit }: {
   items: Item[]
   working: boolean
-  onEdit?: (itemId: string, text: string) => Promise<void>
+  queued: QueuedMessage[]
+  onEdit?: (itemId: string, input: UserInput) => Promise<void>
 }) {
   const children = new Map<string, Item[]>()
   const topLevel: Item[] = []
@@ -59,9 +66,21 @@ export function Transcript({ items, working, onEdit }: {
           <ActivityRow live>Working…</ActivityRow>
         )}
       </ConversationContent>
+      <ScrollOnQueue queued={queued} />
       <ConversationScrollButton />
     </Conversation>
   )
+}
+
+function ScrollOnQueue({ queued }: { queued: QueuedMessage[] }) {
+  const { scrollToBottom } = useStickToBottomContext()
+  const previous = useRef(new Set(queued.map(({ id }) => id)))
+  useLayoutEffect(() => {
+    const added = queued.some(({ id }) => !previous.current.has(id))
+    previous.current = new Set(queued.map(({ id }) => id))
+    if (added) void scrollToBottom({ animation: 'instant' })
+  }, [queued, scrollToBottom])
+  return null
 }
 
 const isActivity = (item: Item) => item.kind === 'toolCall' || item.kind === 'reasoning'
@@ -161,57 +180,19 @@ function summarise(items: Item[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** Editing sends the new text in a new session branched from just before the message, which the tab moves to. */
+/** Editing sends the revised message in a new session branched from just before it. */
 function UserMessage({ item, onEdit }: {
   item: Extract<Item, { kind: 'userMessage' }>
-  onEdit?: (itemId: string, text: string) => Promise<void>
+  onEdit?: (itemId: string, input: UserInput) => Promise<void>
 }) {
-  const [editing, setEditing] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  // Each send makes a branch, so a second Enter while the first is under way would make two.
-  const [sending, setSending] = useState(false)
-
-  function submit(text: string) {
-    if (sending) return
-    if (!onEdit || text.trim() === '' || text.trim() === item.text) {
-      setEditing(null)
-      return
-    }
-    setError(null)
-    setSending(true)
-    onEdit(item.id, text.trim())
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
-      .finally(() => setSending(false))
-  }
-
-  if (editing !== null) {
+  const [editing, setEditing] = useState(false)
+  if (editing) {
     return (
-      <Message from="user">
-        <MessageContent className="ring-ring/50 w-full ring-2">
-          {item.images && <Thumbnails images={item.images} />}
-          <textarea
-            value={editing}
-            autoFocus
-            onFocus={(event) => event.currentTarget.setSelectionRange(editing.length, editing.length)}
-            onChange={(event) => setEditing(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                submit(editing)
-              } else if (event.key === 'Escape') {
-                event.preventDefault()
-                setEditing(null)
-                setError(null)
-              }
-            }}
-            className="field-sizing-content max-h-60 w-full resize-none bg-transparent outline-none"
-          />
-        </MessageContent>
-        <p className={cn('text-right text-xs', error ? 'text-destructive' : 'text-muted-foreground')}>
-          {error ?? 'Enter sends this in a new branch of the session, keeping the original. Esc cancels.'}
-        </p>
-      </Message>
+      <MessageEditor
+        item={item}
+        onCancel={() => setEditing(false)}
+        onSubmit={onEdit && ((input) => onEdit(item.id, input))}
+      />
     )
   }
   return (
@@ -220,8 +201,8 @@ function UserMessage({ item, onEdit }: {
         <button
           type="button"
           title="Edit"
-          onClick={() => setEditing(item.text)}
-          className="text-muted-foreground hover:text-foreground mt-3 opacity-0 group-hover/user:opacity-100 compact:p-1.5 compact:opacity-100"
+          onClick={() => setEditing(true)}
+          className="text-muted-foreground hover:text-foreground mt-3 opacity-0 group-hover/user:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 compact:p-1.5 compact:opacity-100"
         >
           <PencilIcon className="size-3.5" />
         </button>
@@ -233,6 +214,106 @@ function UserMessage({ item, onEdit }: {
         </MessageContent>
       </Message>
     </div>
+  )
+}
+
+function MessageEditor({ item, onCancel, onSubmit }: {
+  item: Extract<Item, { kind: 'userMessage' }>
+  onCancel: () => void
+  onSubmit?: (input: UserInput) => Promise<void>
+}) {
+  const [text, setText] = useState(item.text)
+  const [images, setImages] = useState(item.images ?? [])
+  const [errors, setErrors] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [attaching, setAttaching] = useState(0)
+  const [sending, setSending] = useState(false)
+  const compact = useIsCompact()
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    textarea.current?.setSelectionRange(item.text.length, item.text.length)
+  }, [item.text])
+  const hasChanges = text.trim() !== item.text || images.length !== (item.images?.length ?? 0)
+    || images.some((image, index) => image !== item.images?.[index])
+
+  async function attach(files: File[]) {
+    if (sending || files.length === 0) return
+    setAttaching((count) => count + 1)
+    const prepared = await prepareImages(files)
+    setImages((current) => [...current, ...prepared.images])
+    setErrors(prepared.errors)
+    setAttaching((count) => count - 1)
+  }
+
+  function submit() {
+    if (!onSubmit || sending || attaching || (!text.trim() && !images.length)) return
+    if (!hasChanges) return onCancel()
+    setError(null)
+    setSending(true)
+    onSubmit({ text: text.trim(), images }).catch((reason: unknown) => {
+      setError(errorMessage(reason))
+      setSending(false)
+    })
+  }
+
+  return (
+    <Message from="user">
+      <MessageContent
+        className="ring-ring/50 w-full ring-2"
+        onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
+        onDrop={(event) => {
+          const files = imageFiles(event.dataTransfer)
+          if (files.length === 0) return
+          event.preventDefault()
+          void attach(files)
+        }}
+      >
+        <AttachmentPreview images={images} errors={errors} onRemove={(index) => {
+          if (!sending) setImages((current) => current.filter((_, i) => i !== index))
+        }} />
+        <textarea
+          ref={textarea}
+          aria-label="Edit message"
+          value={text}
+          autoFocus
+          readOnly={sending}
+          onChange={(event) => setText(event.target.value)}
+          onPaste={(event) => {
+            const files = imageFiles(event.clipboardData)
+            if (files.length === 0) return
+            event.preventDefault()
+            void attach(files)
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter' && !event.shiftKey && !compact) {
+              event.preventDefault()
+              submit()
+            } else if (event.key === 'Escape' && !sending) {
+              event.preventDefault()
+              onCancel()
+            }
+          }}
+          className="field-sizing-content max-h-60 w-full resize-none bg-transparent outline-none"
+        />
+        {error && <p role="alert" className="text-destructive text-xs">{error}</p>}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="ghost" size="xs" asChild>
+            <label className="cursor-pointer focus-within:ring-2">
+              Add images
+              <input type="file" accept="image/*" multiple disabled={sending} className="sr-only" onChange={(event) => {
+                void attach(Array.from(event.currentTarget.files ?? []))
+                event.currentTarget.value = ''
+              }} />
+            </label>
+          </Button>
+          <Button type="button" variant="ghost" size="xs" disabled={sending} onClick={onCancel}>Cancel</Button>
+          <Button type="button" size="xs" disabled={!onSubmit || sending || attaching > 0 || !hasChanges || (!text.trim() && !images.length)} onClick={submit}>
+            Send in new branch
+          </Button>
+        </div>
+      </MessageContent>
+    </Message>
   )
 }
 
@@ -258,7 +339,7 @@ function Plan({ item, streaming }: { item: Extract<Item, { kind: 'plan' }>; stre
   )
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, className }: { text: string; className?: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -267,7 +348,9 @@ function CopyButton({ text }: { text: string }) {
   }, [copied])
   return (
     <ActionButton
+      className={className}
       title={copied ? 'Copied' : 'Copy as Markdown'}
+      aria-label={copied ? 'Copied' : 'Copy as Markdown'}
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true), console.error)}
     >
       {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
@@ -296,19 +379,25 @@ function ItemView({
   item: Item
   nested: Map<string, Item[]>
   streaming: boolean
-  onEdit?: (itemId: string, text: string) => Promise<void>
+  onEdit?: (itemId: string, input: UserInput) => Promise<void>
 }) {
   switch (item.kind) {
     case 'userMessage':
       return <UserMessage item={item} onEdit={onEdit} />
     case 'agentMessage':
       return (
-        <Message from="assistant">
+        <Message from="assistant" className="group/response relative">
           <MessageContent>
             <MessageResponse isAnimating={streaming} {...fileLinkProps}>
               {item.text}
             </MessageResponse>
           </MessageContent>
+          {!streaming && item.text && (
+            <CopyButton
+              text={item.text}
+              className="bg-background absolute top-0 right-0 z-10 grid place-items-center pointer-events-none opacity-0 group-hover/response:pointer-events-auto group-hover/response:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:size-9 pointer-coarse:opacity-100 compact:pointer-events-auto compact:size-9 compact:opacity-100"
+            />
+          )}
         </Message>
       )
     case 'plan':
@@ -411,5 +500,3 @@ export function Thumbnails({ images }: { images: ImageAttachment[] }) {
     </div>
   )
 }
-
-export const imageUrl = (image: ImageAttachment) => `data:${image.mediaType};base64,${image.data}`

@@ -8,7 +8,7 @@ import { resetTime } from './UsageIndicator'
 export function QueuedMessages({ queued, pointer }: { queued: QueuedMessage[]; pointer: SessionPointer }) {
   if (queued.length === 0) return null
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex max-h-[25dvh] flex-col gap-1 overflow-y-auto">
       {queued.map((message) => (
         <Queued key={message.id} message={message} pointer={pointer} />
       ))}
@@ -38,11 +38,11 @@ function Queued({ message, pointer }: { message: QueuedMessage; pointer: Session
   }
 
   return (
-    <div className="bg-muted/50 group flex items-start gap-2 rounded-lg border border-dashed px-3 py-1.5 text-sm">
+    <div className="bg-muted/50 group flex shrink-0 items-start gap-2 rounded-lg border border-dashed px-3 py-1.5 text-sm">
       {editing === null ? (
         <p
           className="text-muted-foreground line-clamp-3 min-w-0 flex-1 whitespace-pre-wrap"
-          title={message.sendAt ? `Sends ${resetTime(message.sendAt)}` : 'Queued until the turn ends'}
+          title={message.sendAt ? `Sends ${resetTime(message.sendAt)}` : 'Queued'}
         >
           {message.sendAt && (
             <span className="mr-1.5 inline-flex items-center gap-1 align-text-bottom text-xs">

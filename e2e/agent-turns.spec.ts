@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
+import { fakeClaude } from './claude'
 import { fakeCodex, openProject, send, startCodexSession } from './agent'
-import { launchApp, type RunningApp } from './app'
+import { currentProject, launchApp, type RunningApp } from './app'
 
 type Context = RunningApp & { agent: ReturnType<typeof fakeCodex> }
 
@@ -15,13 +16,16 @@ async function withSession(run: (context: Context) => Promise<void>): Promise<vo
   const app = await launchApp(join(root, 'data'), agent.env)
   await openProject(app.page, project)
   await startCodexSession(app.page)
-  await run({ ...app, agent })
-  await app.close()
-  await rm(root, { recursive: true, force: true })
+  try {
+    await run({ ...app, agent })
+  } finally {
+    await app.close()
+    await rm(root, { recursive: true, force: true })
+  }
 }
 
 const working = (page: Page) => page.getByText('Working…')
-const queued = (page: Page, text: string) => page.getByTitle('Queued until the turn ends').filter({ hasText: text })
+const queued = (page: Page, text: string) => page.getByTitle('Queued').filter({ hasText: text })
 
 test('shows a turn from the message to the reply', () =>
   withSession(async ({ page }) => {
@@ -57,22 +61,60 @@ test('shows a compact cache countdown with request and expiry times in a popover
     await send(page, 'cache-miss')
     await expect(cache).toHaveText('30m?')
 
-    await page.clock.fastForward(2 * 60_000)
+    await page.clock.fastForward(90_000)
     await expect(cache).toHaveText('28m?')
-    await page.clock.fastForward(29 * 60_000)
+    await page.clock.fastForward(30 * 60_000)
     await expect(cache).toHaveText('Cold?')
     await cache.hover()
     await expect(popover).toBeVisible()
     await expect(popover.getByRole('button', { name: 'Keep warm' })).toBeHidden()
 
     await send(page, 'hold')
-    await expect(cache).toHaveText('Warm')
+    await expect(cache).toHaveText('Cold?')
     await cache.hover()
-    await expect(popover.getByRole('button', { name: 'Keep warm' })).toBeDisabled()
+    await expect(popover.getByRole('button', { name: 'Continue in new session' })).toBeDisabled()
     await cache.press('Escape')
     await expect(popover).toBeHidden()
     await page.getByTitle('Interrupt').click()
   }))
+
+test('Claude hands off a follow-up while a tool runs and counts down its cache', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(project)
+  const agent = fakeClaude(join(root, 'claude'), {
+    turns: { hold: { steps: [{ tool: 'Bash', input: { command: 'echo ready' }, hold: true }, { text: 'Tool finished' }], hold: true } },
+  })
+  const { page, close } = await launchApp(join(root, 'data'), agent.env)
+  try {
+    await openProject(page, project)
+    await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+t`)
+    await page.getByRole('button', { name: 'New Claude session' }).click()
+    await expect(page.getByPlaceholder(/Message agent/)).toBeVisible()
+    await page.clock.install()
+    await send(page, 'hold')
+    const tool = page.getByRole('button', { name: /echo ready/ })
+    await expect(tool).toBeInViewport()
+    const cache = page.getByRole('button', { name: 'Prompt cache', exact: true })
+    await expect(cache).toHaveText('60m')
+    await page.clock.fastForward(75_000)
+    await expect(cache).toHaveText('58m')
+    await send(page, 'follow-up during tool')
+    await expect(working(page)).toBeInViewport()
+    await expect(page.getByTitle('Queued')).toHaveCount(0)
+    await expect.poll(agent.messages).toEqual(['hold', 'follow-up during tool'])
+    await page.clock.setSystemTime(Date.now())
+    agent.release()
+    await expect(page.locator('.is-user').filter({ hasText: 'follow-up during tool' })).toBeVisible()
+    await expect(page.getByText('Tool finished')).toBeVisible()
+    await expect(cache).toHaveText('60m')
+    await expect(working(page)).toBeVisible()
+    await page.getByTitle('Interrupt (Esc)').click()
+  } finally {
+    await close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('moves straight between the context and cache popovers on hover', () =>
   withSession(async ({ page }) => {
@@ -160,12 +202,20 @@ test('sends the answer to a question back to the agent', () =>
 
 test('sends queued messages in order once the turn ends, as edited', () =>
   withSession(async ({ page, agent }) => {
+    agent.script({ long: { items: [{ type: 'agentMessage', text: Array.from({ length: 70 }, (_, i) => `Paragraph ${i + 1}`).join('\n\n') }] } })
+    await send(page, 'long')
+    await expect(page.getByText('Paragraph 70', { exact: true })).toBeVisible()
     await send(page, 'hold')
-    await expect(working(page)).toBeVisible()
+    await expect(working(page)).toBeInViewport()
+    const scroller = page.getByText('Paragraph 70', { exact: true }).locator('xpath=ancestor::*[@role="log"]/*[1]')
+    await scroller.evaluate((element) => { element.scrollTop = 0 })
+    await expect(working(page)).not.toBeInViewport()
     await send(page, 'first')
     await send(page, 'unwanted')
     await send(page, 'last')
-    await expect(page.getByTitle('Queued until the turn ends')).toHaveCount(3)
+    await expect(page.getByTitle('Queued')).toHaveCount(3)
+    await expect(working(page)).toBeInViewport()
+    expect(agent.messages()).toEqual(['long', 'hold'])
 
     await queued(page, 'unwanted').locator('..').getByTitle('Cancel').click()
     await expect(queued(page, 'unwanted')).toHaveCount(0)
@@ -176,7 +226,7 @@ test('sends queued messages in order once the turn ends, as edited', () =>
 
     agent.release()
     await expect(page.getByText('Reply to: last')).toBeVisible()
-    expect(agent.messages()).toEqual(['hold', 'first, edited', 'last'])
+    expect(agent.messages()).toEqual(['long', 'hold', 'first, edited', 'last'])
   }))
 
 test('holds a queued message while it is being edited, even if the turn ends', () =>
@@ -242,10 +292,70 @@ test('brings back sent prompts with the up arrow, without replacing a draft', ()
     await expect(composer).toHaveValue('a draft')
   }))
 
+const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
+const replacementPixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC'
+
+async function pasteImage(target: ReturnType<Page['locator']>) {
+  await target.evaluate((element, bytes) => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(bytes)], 'pixel.png', { type: 'image/png' }))
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, [...Buffer.from(pixel, 'base64')])
+}
+
+test('preserves an image-only draft across projects and sends it once', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  for (const name of ['alpha', 'beta']) await mkdir(join(root, name))
+  const agent = fakeCodex(join(root, 'codex'))
+  const { page, close } = await launchApp(join(root, 'data'), agent.env)
+  try {
+    await openProject(page, join(root, 'alpha'))
+    const composer = await startCodexSession(page)
+    await pasteImage(composer)
+    await expect(page.getByAltText('Attached image 1')).toBeVisible()
+
+    await openProject(page, join(root, 'beta'))
+    await startCodexSession(page)
+    await expect(page.getByAltText('Attached image 1')).toHaveCount(0)
+    await page.getByRole('banner').getByRole('button', { name: 'alpha' }).click()
+    await expect(currentProject(page)).toHaveText('alpha')
+    await expect(page.getByAltText('Attached image 1')).toBeVisible()
+    await composer.press('Enter')
+    await expect.poll(() => agent.turnStarts().map(({ input }) => input.filter(({ type }) => type === 'image'))).toEqual([
+      [{ type: 'image', url: `data:image/png;base64,${pixel}` }],
+    ])
+    await expect(page.getByAltText('Attached image 1')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Send/ })).toBeDisabled()
+  } finally {
+    await close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('copies the exact Markdown from an agent response', () =>
+  withSession(async ({ app, page, agent }) => {
+    const markdown = '# Heading\n\n[Link](https://example.com)\n\n```ts\nconst example = true\n```'
+    agent.script({ markdown: { items: [{ type: 'agentMessage', text: markdown }] } })
+    await send(page, 'markdown')
+    const response = page.locator('.is-assistant').filter({ hasText: 'Heading' })
+    const copy = response.getByRole('button', { name: 'Copy as Markdown', exact: true })
+    await expect(response).toHaveCSS('padding-right', '0px')
+    await page.getByRole('button', { name: 'Projects', exact: true }).hover()
+    await expect(copy).toHaveCSS('opacity', '0')
+    await expect(copy).toHaveCSS('pointer-events', 'none')
+    await response.hover()
+    await expect(copy).toHaveCSS('opacity', '1')
+    await copy.click()
+    await expect(response.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(markdown)
+  }))
+
 test('edits a past message in a branch of the session, keeping the original', () =>
   withSession(async ({ page, agent }) => {
     await send(page, 'first')
     await expect(page.getByText('Reply to: first')).toBeVisible()
+    await pasteImage(page.getByPlaceholder(/Message agent/))
+    await expect(page.getByAltText('Attached image 1')).toBeVisible()
     await send(page, 'secnod')
     await expect(page.getByText('Reply to: secnod')).toBeVisible()
     await send(page, 'third')
@@ -254,8 +364,17 @@ test('edits a past message in a branch of the session, keeping the original', ()
     const message = page.locator('.is-user').filter({ hasText: 'secnod' })
     await message.hover()
     await message.locator('..').getByTitle('Edit').click()
+    await page.getByRole('button', { name: 'Remove image 1' }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(message.locator('img')).toHaveCount(1)
+
+    await message.hover()
+    await message.locator('..').getByTitle('Edit').click()
+    await page.getByRole('button', { name: 'Remove image 1' }).click()
+    await page.locator('.is-user input[type=file]').setInputFiles({ name: 'different.png', mimeType: 'image/png', buffer: Buffer.from(replacementPixel, 'base64') })
+    await expect(page.getByAltText('Attached image 1')).toBeVisible()
     await page.locator('.is-user textarea').fill('second')
-    await page.locator('.is-user textarea').press('Enter')
+    await page.getByRole('button', { name: 'Send in new branch' }).click()
 
     await expect(page.getByText('Reply to: second')).toBeVisible()
     await expect(page.getByText('Reply to: first')).toBeVisible()
@@ -264,6 +383,7 @@ test('edits a past message in a branch of the session, keeping the original', ()
     const [original, , , edited] = agent.turnStarts()
     expect(edited!.threadId).not.toBe(original!.threadId)
     expect(agent.messages()).toEqual(['first', 'secnod', 'third', 'second'])
+    expect(edited!.input).toContainEqual({ type: 'image', url: `data:image/png;base64,${replacementPixel}` })
   }))
 
 test('says why a turn failed, and carries on in the same conversation', () =>

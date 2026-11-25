@@ -74,7 +74,7 @@ export type Api = {
    * Sends `text` in place of a past message of the user's, in a new session
    * branched from just before it. Clients showing this one follow the move.
    */
-  editMessage(session: SessionPointer, itemId: string, text: string): Promise<void>
+  editMessage(session: SessionPointer, itemId: string, input: UserInput): Promise<void>
   /**
    * Starts a new session whose draft hands off from this one: the user's
    * messages and the agent's final reply. Clients showing this one follow the move.

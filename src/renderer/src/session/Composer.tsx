@@ -1,17 +1,17 @@
-import { ArrowUpIcon, FileIcon, SlashIcon, SquareIcon, XIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUpIcon, FileIcon, SlashIcon, SquareIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { ImageAttachment, SessionPointer, SessionSettings, SettingChoices, SlashCommand } from '../../../shared/agent'
+import type { SessionPointer, SessionSettings, SettingChoices, SlashCommand } from '../../../shared/agent'
 import { baseName, parentPath } from '../../../shared/files'
-import { api, flushers } from '../api'
+import { api } from '../api'
 import { useIsCompact } from '../phone/compact'
-import { imageFiles, toAttachment } from './images'
+import { imageFiles, prepareImages } from './images'
 import { fuzzyFinder } from '../fuzzy'
 import { activeCommand, activeMention, insertMention, type Mention } from './mentions'
 import { nextPermissionMode } from './SessionControls'
-import { imageUrl } from './Transcript'
+import { AttachmentPreview } from './AttachmentPreview'
+import { useSessionDraft } from './useSessionDraft'
 
-const draftSaveDelayMs = 500
 const mentionLimit = 8
 
 export function Composer({
@@ -40,9 +40,7 @@ export function Composer({
   /** Shown along the bottom of the composer. */
   children?: React.ReactNode
 }) {
-  const [text, setText] = useState(initialDraft)
-  const [images, setImages] = useState<ImageAttachment[]>([])
-  const [attachErrors, setAttachErrors] = useState<string[]>([])
+  const [draft, { text, images, errors, attaching, failed }] = useSessionDraft(projectId, pointer, initialDraft)
   const [mention, setMention] = useState<Completion | null>(null)
   const [files, setFiles] = useState<string[] | null>(null)
   const [commands, setCommands] = useState<SlashCommand[] | null>(null)
@@ -51,29 +49,8 @@ export function Composer({
   const [picked, setPicked] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const compact = useIsCompact()
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** Which of `sent` the composer shows, while it shows one unchanged. */
   const recalled = useRef<number | null>(null)
-
-  const draft = useRef(text)
-  draft.current = text
-  // Only edits made here are saved, so reconnecting can't overwrite a draft typed on another client.
-  const draftEdited = useRef(false)
-  const saveDraft = useCallback(async () => {
-    clearTimeout(saveTimer.current)
-    if (!draftEdited.current) return
-    draftEdited.current = false
-    try {
-      await api.saveDraft(pointer, draft.current)
-    } catch (error) {
-      draftEdited.current = true
-      console.error(error)
-    }
-  }, [pointer.agentSessionId])
-  useEffect(() => {
-    flushers.add(saveDraft)
-    return () => { flushers.delete(saveDraft) }
-  }, [saveDraft])
 
   // Typing carries on after a draft, such as the hand-off that starts a continued session.
   useEffect(() => {
@@ -116,10 +93,7 @@ export function Composer({
   const offered = !working && !compact && text === '' ? suggestion : undefined
 
   function changeText(next: string, caret: number) {
-    setText(next)
-    draftEdited.current = true
-    clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => void saveDraft(), draftSaveDelayMs)
+    draft.setText(next)
     updateMention(next, caret)
   }
 
@@ -152,30 +126,14 @@ export function Composer({
     requestAnimationFrame(() => element.setSelectionRange(inserted.caret, inserted.caret))
   }
 
-  async function attach(files: File[]) {
-    const results = await Promise.allSettled(files.map(toAttachment))
-    const attached = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
-    const errors = results.flatMap((result, index) =>
-      result.status === 'rejected' ? [`Couldn't attach ${files[index]!.name || 'the image'}: ${errorText(result.reason)}`] : [],
-    )
-    setImages((current) => [...current, ...attached])
-    setAttachErrors(errors)
+  function attach(files: File[]) {
+    void draft.attach(() => prepareImages(files))
   }
 
   function send() {
-    if (!canSend) return
+    if (!canSend || attaching) return
     recalled.current = null
-    clearTimeout(saveTimer.current)
-    draftEdited.current = false
-    api.sendMessage(pointer, { text: text.trim(), images }).catch((error: unknown) => {
-      console.error(error)
-      draftEdited.current = true
-      setText((current) => current || text)
-      setImages((current) => (current.length > 0 ? current : images))
-    })
-    setText('')
-    setImages([])
-    setAttachErrors([])
+    draft.send()
     setMention(null)
   }
 
@@ -304,28 +262,16 @@ export function Composer({
         onDrop={onDrop}
         className="flex flex-col border-t pt-1.5"
       >
-        {attachErrors.map((error) => (
-          <p key={error} className="text-destructive pt-1 text-xs">
-            {error}
-          </p>
-        ))}
-        {images.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-1.5">
-            {images.map((image, index) => (
-              <div key={index} className="group relative">
-                <img src={imageUrl(image)} alt="" className="h-16 max-w-32 rounded-md border object-cover" />
-                <button
-                  type="button"
-                  title="Remove"
-                  onClick={() => setImages(images.filter((_, i) => i !== index))}
-                  className="bg-background absolute -top-1.5 -right-1.5 hidden rounded-full border p-0.5 group-hover:block compact:block"
-                >
-                  <XIcon className="size-3" />
-                </button>
-              </div>
-            ))}
+        {failed.map((input, index) => (
+          <div key={index} className="text-ui flex items-center gap-2 py-1">
+            <p role="alert" className="text-destructive flex-1 truncate">
+              Couldn't send: {input.text || `${input.images.length} attached image(s)`}
+            </p>
+            <button type="button" className="underline disabled:opacity-50" disabled={Boolean(text || images.length || attaching)} onClick={() => draft.resolveFailed(index, true)}>Restore</button>
+            <button type="button" className="underline" onClick={() => draft.resolveFailed(index, false)}>Dismiss</button>
           </div>
-        )}
+        ))}
+        <AttachmentPreview images={images} errors={errors} onRemove={(index) => draft.changeImages((current) => current.filter((_, i) => i !== index))} />
         <div className="flex items-end gap-2">
           <textarea
             ref={textarea}
@@ -353,7 +299,7 @@ export function Composer({
             <button
               type="button"
               title={compact ? 'Send' : 'Send (Enter)'}
-              disabled={!canSend}
+              disabled={!canSend || attaching > 0}
               onClick={send}
               className="bg-primary text-primary-foreground mb-0.5 flex size-7 shrink-0 items-center justify-center rounded-md disabled:opacity-30 compact:mb-0 compact:size-11"
             >
@@ -371,7 +317,3 @@ type Completion = Mention & { kind: 'file' | 'command' }
 
 /** A completion the popover offers; choosing it replaces the mention with `word`. */
 type Option = { key: string; word: string; label: string; hint?: string; detail: string }
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}

@@ -53,3 +53,17 @@ function base64(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob)
   })
 }
+
+export const imageUrl = (image: ImageAttachment) => `data:${image.mediaType};base64,${image.data}`
+
+export async function prepareImages(files: File[]) {
+  const results = await Promise.allSettled(files.map(toAttachment))
+  return {
+    images: results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []),
+    errors: results.flatMap((result, index) => {
+      if (result.status === 'fulfilled') return []
+      const error = result.reason instanceof Error ? result.reason.message : String(result.reason)
+      return [`Couldn't attach ${files[index]!.name || 'the image'}: ${error}`]
+    }),
+  }
+}
