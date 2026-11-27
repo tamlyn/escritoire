@@ -17,6 +17,7 @@ import {
   type UserInput,
 } from '../shared/agent'
 import type { Events } from '../shared/api'
+import { effortToPin } from '../shared/session-settings'
 import type { AgentAdapter, AgentRun } from './agents/types'
 import { handoffPrompt } from './handoff'
 import type { IdeServerConnection } from './ide-server'
@@ -89,6 +90,8 @@ export class SessionManager {
   private readonly removed = new Set<string>()
   /** By project and agent. */
   private readonly commands = new Map<string, CommandList>()
+  /** By agent, since the models are the account's and the user's settings', not the project's. */
+  private readonly choices = new Map<AgentKind, Promise<SettingChoices>>()
   private closed = false
   private readonly now: () => number
   private readonly defaults: SettingDefaults
@@ -179,8 +182,14 @@ export class SessionManager {
     }
   }
 
-  async settingChoices(projectId: string, agent: AgentKind): Promise<SettingChoices> {
-    return this.adapter(agent).settingChoices(this.deps.projectPath(projectId))
+  settingChoices(projectId: string, agent: AgentKind): Promise<SettingChoices> {
+    let choices = this.choices.get(agent)
+    if (!choices) {
+      choices = Promise.resolve().then(() => this.adapter(agent).settingChoices(this.deps.projectPath(projectId)))
+      this.choices.set(agent, choices)
+      choices.catch(() => this.choices.delete(agent))
+    }
+    return choices
   }
 
   /**
@@ -404,6 +413,17 @@ export class SessionManager {
     this.apply(session, { type: 'settingsChanged', settings })
   }
 
+  /** Settings that leave the effort to the agent, or name one the model lacks, are given the effort it resolves to. */
+  private pinEffort(session: Session): void {
+    this.settingChoices(session.projectId, session.pointer.agent)
+      .then(async (choices) => {
+        if (this.sessions.get(session.pointer.agentSessionId) !== session) return
+        const effort = effortToPin(session.view.settings, choices)
+        if (effort !== undefined) await this.changeSettings(session.pointer, { effort })
+      })
+      .catch((error: unknown) => console.error(error))
+  }
+
   /**
    * Starting the run here also means the next message doesn't wait for the
    * agent to start. A run that failed waits for the next message to try again.
@@ -560,6 +580,7 @@ export class SessionManager {
     if (permissionMode && permissionMode !== session.record.settings?.permissionMode) {
       this.rememberSettings(session, { permissionMode })
     }
+    if (event.type === 'settingsChanged') this.pinEffort(session)
     const contextWindow = event.type === 'usageChanged' ? event.usage.contextWindow : undefined
     if (contextWindow && contextWindow !== session.record.contextWindow) {
       session.record.contextWindow = contextWindow
@@ -653,6 +674,7 @@ export class SessionManager {
     signal.throwIfAborted()
     this.sessions.set(pointer.agentSessionId, session)
     this.unloaded.delete(pointer.agentSessionId)
+    this.pinEffort(session)
     return session
   }
 

@@ -1,5 +1,5 @@
 import { ChevronDownIcon } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +19,7 @@ import type {
   SessionSettings,
   SettingChoices,
 } from '../../../shared/agent'
+import { resolveSettings } from '../../../shared/session-settings'
 import { api } from '../api'
 import { CacheIndicator } from './CacheIndicator'
 import { UsageIndicator } from './UsageIndicator'
@@ -42,33 +43,23 @@ export function SessionControls({
   working: boolean
 }) {
   const change = (next: SessionSettings, asDefault = false) => void api.changeSessionSettings(pointer, next, asDefault)
-  const model = choices && findModel(choices.models, settings.model)
-  const effortModel = model ?? choices?.models.find((m) => m.id === 'default')
-  const efforts = effortModel?.efforts ?? []
-  const effort = effortModel ? effortFor(effortModel, settings.effort) : null
-  const mode = choices?.permissionModes.find((m) => m.id === settings.permissionMode)
-
-  // Always pinned, since what the agent's default stands for isn't always known.
-  useEffect(() => {
-    if (effortModel && effort !== (settings.effort ?? null)) void api.changeSessionSettings(pointer, { effort }, false)
-  }, [pointer, effortModel, effort, settings.effort])
+  const resolved = resolveSettings(settings, choices)
 
   return (
     <div className="text-muted-foreground -ml-1.5 flex items-center gap-0.5 text-xs compact:text-[13px]">
       <Picker
-        // The user's settings choose the mode until a run reports it.
-        label={mode?.label ?? (settings.permissionMode === 'custom' ? 'Custom permissions' : settings.permissionMode) ?? 'Default mode'}
+        label={resolved.modeLabel}
         title="Permission mode (Shift+Tab)"
         value={settings.permissionMode ?? defaultValue}
         options={choices?.permissionModes ?? []}
         onChange={(id) => change({ permissionMode: id })}
       />
       <ModelPicker
-        label={(choices && model && modelLabel(choices.models, model)) ?? settings.model ?? 'Default model'}
+        label={resolved.modelLabel}
         models={choices?.models ?? []}
-        model={model?.id ?? defaultValue}
-        efforts={efforts}
-        effort={effort}
+        model={resolved.model?.id ?? defaultValue}
+        efforts={resolved.efforts}
+        effort={resolved.effort ?? null}
         // The agent's default follows the user's settings, so isn't pinned as a model.
         onModelChange={(id, asDefault) => change({ model: id === 'default' ? null : id }, asDefault)}
         onEffortChange={(next, asDefault) => change({ effort: next }, asDefault)}
@@ -87,32 +78,6 @@ export function nextPermissionMode(choices: SettingChoices | null, current: stri
   if (modes.length === 0) return undefined
   const index = modes.findIndex((m) => m.id === current)
   return modes[(index + 1) % modes.length]!.id
-}
-
-// Claude Code reports the model it resolved, such as `claude-opus-5-5`, where
-// the choices are mostly aliases that resolve to it.
-function findModel(models: ModelChoice[], model: string | null | undefined): ModelChoice | undefined {
-  if (!model) return models.find((m) => m.id === 'default')
-  return (
-    models.find((m) => m.id === model) ??
-    models.find((m) => m.id !== 'default' && m.resolvedId === model) ??
-    models.find((m) => m.resolvedId === model)
-  )
-}
-
-// The session's effort, or the one it moves to when it has none (the user
-// hasn't chosen one yet) or the model doesn't support it.
-function effortFor(model: ModelChoice, effort: string | null | undefined): string | null {
-  const { efforts, defaultEffort } = model
-  if (effort && efforts.includes(effort)) return effort
-  if (defaultEffort && efforts.includes(defaultEffort)) return defaultEffort
-  return efforts[Math.floor((efforts.length - 1) / 2)] ?? null
-}
-
-// Until the agent reports the model it chose, the default is named by the model it stands for.
-function modelLabel(models: ModelChoice[], model: ModelChoice): string {
-  if (model.id !== 'default' || !model.resolvedId) return model.label
-  return models.find((m) => m.id !== 'default' && m.resolvedId === model.resolvedId)?.label ?? model.label
 }
 
 function Picker({

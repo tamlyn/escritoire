@@ -2,12 +2,14 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentEvent, Item, SessionSettings, UserInput } from '../shared/agent'
+import type { AgentEvent, Item, SessionSettings, SettingChoices, UserInput } from '../shared/agent'
 import type { AgentAdapter, StartOptions } from './agents/types'
 import { SessionManager } from './session-manager'
 import { SessionStore } from './session-store'
 
-function fakeAdapter(history: Item[] = []) {
+const noChoices: SettingChoices = { models: [], permissionModes: [] }
+
+function fakeAdapter(history: Item[] = [], choices = noChoices) {
   const runs: {
     options: StartOptions
     emit: (e: AgentEvent) => void
@@ -24,7 +26,7 @@ function fakeAdapter(history: Item[] = []) {
     forkSession: async () => 'fork-1',
     listSessions: async () => [],
     loadHistory: async () => ({ items: history }),
-    settingChoices: async () => ({ models: [], permissionModes: [] }),
+    settingChoices: async () => choices,
     listCommands: async () => [],
     start(options, emit) {
       const run = { options, emit, sent: [] as string[], settings: [] as SessionSettings[], refuseSettings: false, usageRefreshes: 0, rewarms: 0 }
@@ -53,9 +55,9 @@ function fakeAdapter(history: Item[] = []) {
 
 const say = (text: string): UserInput => ({ text, images: [] })
 
-async function setup(history: Item[] = [], now?: () => number) {
+async function setup(history: Item[] = [], now?: () => number, choices?: SettingChoices) {
   const dataDir = await mkdtemp(join(tmpdir(), 'escritoire-sessions-'))
-  const { adapter, runs } = fakeAdapter(history)
+  const { adapter, runs } = fakeAdapter(history, choices)
   const sent: { name: string; payload: unknown }[] = []
   const tabs = new Set<string>()
   let time = 1000
@@ -590,6 +592,26 @@ describe('SessionManager', () => {
     manager.sendMessage(haiku, say('Hi'))
 
     expect(runs[0]!.options.settings).toEqual({ model: 'haiku', effort: null })
+  })
+
+  it('pins the effort the model resolves to, without a client showing the session', async () => {
+    const choices: SettingChoices = {
+      models: [
+        { id: 'default', label: 'Default', resolvedId: 'opus-5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' },
+        { id: 'haiku', label: 'Haiku', efforts: [] },
+      ],
+      permissionModes: [],
+    }
+    const { manager, runs } = await setup([], undefined, choices)
+    const pointer = await manager.createSession('p1', 'claude')
+    await manager.openSession('p1', pointer)
+    await vi.waitFor(async () => expect((await manager.openSession('p1', pointer)).view.settings).toEqual({ effort: 'high' }))
+
+    // The agent reports the model it resolved, whose effort is kept.
+    manager.sendMessage(pointer, say('Hi'))
+    runs[0]!.emit({ type: 'settingsChanged', settings: { model: 'opus-5' } })
+    await manager.changeSettings(pointer, { model: 'haiku' })
+    await vi.waitFor(() => expect(runs[0]!.settings).toEqual([{ model: 'haiku' }, { effort: null }]))
   })
 
   it('starts the run to refresh usage, and keeps it for the next message', async () => {
