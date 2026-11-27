@@ -215,11 +215,12 @@ export function changeMarkers({ load, onGitChanged }: Options): Extension {
       markers: (view) => view.state.field(markers),
       domEventHandlers: {
         mouseover: (view, line) => {
-          view.dispatch({ effects: setHoveredLine.of(view.state.doc.lineAt(line.from).number) })
+          const number = view.state.doc.lineAt(line.from).number
+          if (view.state.field(hoveredLine) !== number) view.dispatch({ effects: setHoveredLine.of(number) })
           return false
         },
         mouseleave: (view) => {
-          view.dispatch({ effects: setHoveredLine.of(null) })
+          if (view.state.field(hoveredLine) !== null) view.dispatch({ effects: setHoveredLine.of(null) })
           return false
         },
       },

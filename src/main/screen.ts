@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import { SerializeAddon } from '@xterm/addon-serialize'
 // CommonJS without detectable named exports.
 import xtermHeadless from '@xterm/headless'
@@ -40,7 +41,8 @@ export class PtyScreen {
     this.terminal.loadAddon(this.serializer)
     // Asks for nothing but a file to be opened, so any program may print it.
     this.terminal.parser.registerOscHandler(openFileOsc, (path) => {
-      if (path.startsWith('/')) this.onOpenFile?.(path)
+      // `escritoire ./a.txt` arrives as `<cwd>/./a.txt`, which wouldn't match the tree's path.
+      if (path.startsWith('/')) this.onOpenFile?.(posix.normalize(path))
       return true
     })
   }

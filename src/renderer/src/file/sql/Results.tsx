@@ -88,13 +88,14 @@ function RowsView({ result }: { result: Extract<StatementResult, { kind: 'rows' 
                 {row.map((value, index) => (
                   <td
                     key={index}
-                    // A click that finishes selecting text shouldn't also open the value.
-                    onClick={() => {
-                      if (value !== null && !window.getSelection()?.toString()) {
-                        setInspected({ column: result.columns[index]!, value })
-                      }
+                    // Only a value the cell hides opens, so a value shown whole can still be
+                    // double-clicked to select it, and a click that finishes a selection doesn't open.
+                    onClick={(event) => {
+                      const cell = event.currentTarget
+                      const hidden = value !== null && (value.includes('\n') || cell.scrollWidth > cell.clientWidth)
+                      if (hidden && !window.getSelection()?.toString()) setInspected({ column: result.columns[index]!, value })
                     }}
-                    className={cn('max-w-[40ch] truncate border-b border-l px-2 py-0.5', value !== null && 'cursor-pointer')}
+                    className="max-w-[40ch] truncate border-b border-l px-2 py-0.5"
                   >
                     {value ?? <span className="text-muted-foreground italic">NULL</span>}
                   </td>

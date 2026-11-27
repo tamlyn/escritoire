@@ -349,6 +349,9 @@
 
 .cm-change-hunk {
   max-width: 40rem;
+  /* The tooltip goes when the pointer leaves the gutter, so it can't be scrolled. */
+  max-height: 20rem;
+  overflow-y: hidden;
   padding: 0.25rem 0;
   font-family: var(--font-mono);
   font-size: 0.75rem;
