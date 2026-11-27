@@ -62,6 +62,17 @@ test('runs statements from a SQL file on a saved connection and shows the result
   await results.getByRole('tab', { name: /^select id/ }).click()
   await expect(table.getByRole('row')).toHaveCount(3)
 
+  // A long multiline value is cut off in the table but can be read in full.
+  await writeFile(join(project, 'queries.sql'), `select 'line1' || char(10) || '${'x'.repeat(300)}' || 'END' as note;\n`)
+  await expect(editor).toContainText('line1')
+  await editor.click()
+  await page.keyboard.press(`${modifier}+Enter`)
+  await table.getByRole('cell', { name: /^line1/ }).click()
+  await expect(dialog.getByRole('heading', { name: 'note' })).toBeVisible()
+  await expect(dialog.locator('pre')).toHaveText(/^line1\nx{300}END$/)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
   // Errors show in place of a result.
   await writeFile(join(project, 'queries.sql'), 'select nope from users;\n')
   await expect(editor).toContainText('select nope')

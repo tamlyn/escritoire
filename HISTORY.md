@@ -228,6 +228,7 @@ Learnings from The Running Man carried over:
 
 - Query files, not a console, as in DataGrip: a `.sql` file opens in an ordinary file tab, with a connection picker and a Run button above the editor.
 - Mod-Enter or Run runs the statement under the cursor, or every statement a selection touches. Statements run in order and stop at the first error. Results appear in a pane below the editor, one per statement, showing at most 500 rows. Errors are shown in place of a result. A running query can be cancelled.
+- Cells are cut off to keep the table compact; clicking one opens its full value in a dialog with selectable text, which works on touch too. Main sends complete values (only blobs are abbreviated), so nothing is fetched on demand.
 - SQLite and Postgres. No autocomplete, schema browser or cell editing.
 - **Connections belong to a project** and are kept in the app data directory, not the project. Each file remembers its connection; if a project has only one, every file uses it.
 - **Escritoire stores no passwords.** Postgres uses `PGPASSWORD` or `~/.pgpass`, as git uses the user's own credentials, so psql shares them. A password typed in a connection's URL is moved to `~/.pgpass` (or `PGPASSFILE`) and the URL saved without it. The line goes first in the file so it wins over wildcard lines, replacing any for the same connection. Escritoire reads the file itself, since `pg` drops its own support in version 9.

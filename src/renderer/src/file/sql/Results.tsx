@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import type { StatementResult } from '../../../../shared/sql'
 import type { SqlRun } from '../../sql'
@@ -60,43 +61,68 @@ function StatementResultView({ result }: { result: StatementResult }) {
         </Message>
       )
     case 'rows':
-      return (
-        <div className="flex h-full flex-col">
-          <div className="min-h-0 flex-1 overflow-auto select-text">
-            <table className="border-separate border-spacing-0 font-mono text-xs">
-              <thead className="bg-chrome sticky top-0">
-                <tr>
-                  <th className="text-muted-foreground border-b px-2 py-1 text-right font-normal" />
-                  {result.columns.map((column, index) => (
-                    <th key={index} className="border-b border-l px-2 py-1 text-left font-medium whitespace-nowrap">
-                      {column}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {result.rows.map((row, rowIndex) => (
-                  <tr key={rowIndex} className="hover:bg-accent/50">
-                    <td className="text-muted-foreground border-b px-2 py-0.5 text-right select-none">{rowIndex + 1}</td>
-                    {row.map((value, index) => (
-                      <td key={index} title={value ?? 'NULL'} className="max-w-[40ch] truncate border-b border-l px-2 py-0.5">
-                        {value ?? <span className="text-muted-foreground italic">NULL</span>}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="text-muted-foreground shrink-0 border-t px-3 py-1 text-xs">
-            {result.truncated
-              ? `First ${result.rows.length} rows`
-              : `${result.rows.length} ${result.rows.length === 1 ? 'row' : 'rows'}`}{' '}
-            · {result.ms} ms
-          </div>
-        </div>
-      )
+      return <RowsView result={result} />
   }
+}
+
+function RowsView({ result }: { result: Extract<StatementResult, { kind: 'rows' }> }) {
+  const [inspected, setInspected] = useState<{ column: string; value: string } | null>(null)
+  return (
+    <div className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 overflow-auto select-text">
+        <table className="border-separate border-spacing-0 font-mono text-xs">
+          <thead className="bg-chrome sticky top-0">
+            <tr>
+              <th className="text-muted-foreground border-b px-2 py-1 text-right font-normal" />
+              {result.columns.map((column, index) => (
+                <th key={index} className="border-b border-l px-2 py-1 text-left font-medium whitespace-nowrap">
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {result.rows.map((row, rowIndex) => (
+              <tr key={rowIndex} className="hover:bg-accent/50">
+                <td className="text-muted-foreground border-b px-2 py-0.5 text-right select-none">{rowIndex + 1}</td>
+                {row.map((value, index) => (
+                  <td
+                    key={index}
+                    // A click that finishes selecting text shouldn't also open the value.
+                    onClick={() => {
+                      if (value !== null && !window.getSelection()?.toString()) {
+                        setInspected({ column: result.columns[index]!, value })
+                      }
+                    }}
+                    className={cn('max-w-[40ch] truncate border-b border-l px-2 py-0.5', value !== null && 'cursor-pointer')}
+                  >
+                    {value ?? <span className="text-muted-foreground italic">NULL</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="text-muted-foreground shrink-0 border-t px-3 py-1 text-xs">
+        {result.truncated
+          ? `First ${result.rows.length} rows`
+          : `${result.rows.length} ${result.rows.length === 1 ? 'row' : 'rows'}`}{' '}
+        · {result.ms} ms
+      </div>
+      <Dialog open={inspected !== null} onOpenChange={(open) => !open && setInspected(null)}>
+        <DialogContent className="sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="font-mono text-sm">{inspected?.column}</DialogTitle>
+            <DialogDescription className="sr-only">Full value</DialogDescription>
+          </DialogHeader>
+          <pre className="bg-muted max-h-[60vh] overflow-auto rounded p-3 font-mono text-xs break-all whitespace-pre-wrap select-text">
+            {inspected?.value}
+          </pre>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
 }
 
 function Message({ children }: { children: React.ReactNode }) {

@@ -4,10 +4,6 @@ The sequence covers everyday session and editor work before changes that affect 
 
 Each link opens a task brief with its scope and a way to check the outcome. Investigations can finish with a documented finding. Discuss substantial architecture choices before implementation. When a feature ships, move its requirements to [HISTORY.md](HISTORY.md) and update this index.
 
-## Files and editor
-
-- [13. Inspect a full SQL result value](docs/plans/13-sql-values.md)
-
 ## Terminals, processes and Git
 
 - [14. Start and control supervised commands](docs/plans/14-process-workflow.md)
