@@ -55,6 +55,7 @@ export const MessageResponse = memo(
       )}
       plugins={streamdownPlugins}
       controls={{ table: false }}
+      linkSafety={{ enabled: false }}
       {...props}
     />
   ),

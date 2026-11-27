@@ -1,6 +1,6 @@
 import { Chunk } from '@codemirror/merge'
 import { type EditorState, type Extension, RangeSet, StateEffect, StateField, Text } from '@codemirror/state'
-import { type EditorView, GutterMarker, gutter, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { type EditorView, GutterMarker, gutter, showTooltip, type Tooltip, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 
 // Git activity comes in bursts, such as an agent's commits.
 const reloadDelayMs = 500
@@ -37,6 +37,52 @@ function changedLines(state: EditorState, chunk: Chunk): { kind: Kind; from: num
     atEnd: false,
   }
 }
+
+/** The chunk whose gutter marker is on `line`. */
+export function chunkAtLine(state: EditorState, chunks: readonly Chunk[], line: number): Chunk | undefined {
+  return chunks.find((chunk) => {
+    const { from, to } = changedLines(state, chunk)
+    return line >= from && line <= to
+  })
+}
+
+/** The line whose change marker the pointer is over. */
+const setHoveredLine = StateEffect.define<number | null>()
+
+const hoveredLine = StateField.define<number | null>({
+  create: () => null,
+  update: (value, tr) => {
+    const effect = tr.effects.findLast((e) => e.is(setHoveredLine))
+    // The line numbers a hover refers to no longer mean the same after an edit.
+    return effect ? effect.value : tr.docChanged ? null : value
+  },
+})
+
+function diffLines(className: string, text: string): HTMLElement {
+  const block = document.createElement('div')
+  block.className = className
+  block.textContent = text
+  return block
+}
+
+const hunkTooltip = showTooltip.compute([hoveredLine, changes], (state): Tooltip | null => {
+  const line = state.field(hoveredLine)
+  const { base, chunks } = state.field(changes)
+  const chunk = line === null || !base ? undefined : chunkAtLine(state, chunks, line)
+  if (!chunk || !base) return null
+  const { kind, from } = changedLines(state, chunk)
+  return {
+    pos: state.doc.line(from).from,
+    above: true,
+    create: () => {
+      const dom = document.createElement('div')
+      dom.className = 'cm-change-hunk'
+      if (kind !== 'added') dom.append(diffLines('cm-change-hunk-removed', base.sliceString(chunk.fromA, chunk.endA)))
+      if (kind !== 'deleted') dom.append(diffLines('cm-change-hunk-added', state.doc.sliceString(chunk.fromB, chunk.endB)))
+      return { dom }
+    },
+  }
+})
 
 class ChangeMarker extends GutterMarker {
   constructor(readonly className: string) {
@@ -162,9 +208,21 @@ export function changeMarkers({ load, onGitChanged }: Options): Extension {
     markers,
     loader,
     scrollbarMarkers,
+    hoveredLine,
+    hunkTooltip,
     gutter({
       class: 'cm-change-gutter',
       markers: (view) => view.state.field(markers),
+      domEventHandlers: {
+        mouseover: (view, line) => {
+          view.dispatch({ effects: setHoveredLine.of(view.state.doc.lineAt(line.from).number) })
+          return false
+        },
+        mouseleave: (view) => {
+          view.dispatch({ effects: setHoveredLine.of(null) })
+          return false
+        },
+      },
     }),
   ]
 }

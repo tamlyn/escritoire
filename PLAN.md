@@ -6,7 +6,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 
 ## Files and editor
 
-- [12. Follow links directly and inspect line changes](docs/plans/12-editor-links-diffs.md)
 - [13. Inspect a full SQL result value](docs/plans/13-sql-values.md)
 
 ## Terminals, processes and Git

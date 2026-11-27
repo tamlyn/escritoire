@@ -346,3 +346,24 @@
 .cm-change-scrollbar > .cm-change-deleted {
   background: var(--muted-foreground);
 }
+
+.cm-change-hunk {
+  max-width: 40rem;
+  padding: 0.25rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.cm-change-hunk > div {
+  padding: 0 0.5rem;
+}
+
+.cm-change-hunk-removed {
+  background: color-mix(in oklab, var(--color-red-500) 15%, transparent);
+}
+
+.cm-change-hunk-added {
+  background: color-mix(in oklab, var(--color-green-500) 15%, transparent);
+}
