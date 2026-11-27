@@ -1,4 +1,4 @@
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -58,11 +58,24 @@ test('deleting a connection forgets the files that used it', async () => {
   expect(await store.delete('p', 'a')).toEqual({ connections: [], files: {} })
 })
 
-test('never stores a password, as a guard behind moving it to ~/.pgpass', async () => {
-  const store = new ConnectionStore(dataDir)
-  await expect(store.save('p', { ...pg, url: 'postgres://me:secret@localhost/app' })).rejects.toThrow('~/.pgpass')
-  await expect(store.save('p', { ...pg, url: 'postgres://me@localhost/app?password=secret' })).rejects.toThrow('~/.pgpass')
+test('moves a password to ~/.pgpass and stores the URL without it', async () => {
+  const pgpass = join(dataDir, 'pgpass')
+  const store = new ConnectionStore(dataDir, pgpass)
+
+  expect((await store.save('p', { ...pg, url: 'postgres://me:secret@localhost/app' })).connections).toEqual([pg])
+  expect(await readFile(pgpass, 'utf8')).toBe('localhost:5432:app:me:secret\n')
+
+  await store.save('p', { ...pg, url: 'postgres://me@localhost/app?password=changed' })
+  expect(await readFile(pgpass, 'utf8')).toBe('localhost:5432:app:me:changed\n')
+  expect(await new ConnectionStore(dataDir, pgpass).get('p')).toEqual({ connections: [pg], files: {} })
+})
+
+test('writes no password for a connection it refuses', async () => {
+  const pgpass = join(dataDir, 'pgpass')
+  const store = new ConnectionStore(dataDir, pgpass)
+  await expect(store.save('p', { ...pg, name: ' ', url: 'postgres://me:secret@localhost/app' })).rejects.toThrow('needs a name')
   await expect(store.save('p', { ...pg, url: 'mysql://me@localhost/app' })).rejects.toThrow('postgres://')
+  await expect(readFile(pgpass, 'utf8')).rejects.toThrow()
   expect((await store.get('p')).connections).toEqual([])
 })
 

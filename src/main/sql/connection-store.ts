@@ -1,11 +1,15 @@
 import type { Connection, ProjectConnections } from '../../shared/sql'
 import { deleteJson, projectJsonPath, readJson, writeJson } from '../json-file'
+import { pgpassPath, separatePassword } from './pgpass'
 
 /** Each project's saved connections, in the app data directory rather than the project. */
 export class ConnectionStore {
   private readonly cache = new Map<string, Promise<ProjectConnections>>()
 
-  constructor(private readonly dataDir: string) {}
+  constructor(
+    private readonly dataDir: string,
+    private readonly pgpassFile = pgpassPath(),
+  ) {}
 
   get(projectId: string): Promise<ProjectConnections> {
     let loaded = this.cache.get(projectId)
@@ -25,14 +29,22 @@ export class ConnectionStore {
     return connection
   }
 
-  /** Adds the connection, or replaces the one with its id. */
+  /**
+   * Adds the connection, or replaces the one with its id. A password in a
+   * Postgres URL goes to ~/.pgpass once the connection without it has saved,
+   * so a connection that's refused writes nothing there.
+   */
   async save(projectId: string, connection: Connection): Promise<ProjectConnections> {
-    validateConnection(connection)
-    return this.change(projectId, (state) => {
-      const index = state.connections.findIndex((c) => c.id === connection.id)
-      if (index < 0) state.connections.push(connection)
-      else state.connections[index] = connection
+    const password = connection.type === 'postgres' ? separatePassword(connection.url, this.pgpassFile) : undefined
+    const stripped = connection.type === 'postgres' && password ? { ...connection, url: password.url } : connection
+    validateConnection(stripped)
+    const saved = await this.change(projectId, (state) => {
+      const index = state.connections.findIndex((c) => c.id === stripped.id)
+      if (index < 0) state.connections.push(stripped)
+      else state.connections[index] = stripped
     })
+    await password?.save()
+    return saved
   }
 
   delete(projectId: string, connectionId: string): Promise<ProjectConnections> {

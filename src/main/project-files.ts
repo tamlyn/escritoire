@@ -45,6 +45,8 @@ type Options = {
   trash: (path: string) => Promise<void>
   /** Any change in the watched project, including the IDE's own writes. */
   onAnyChange?: (projectId: string) => void
+  /** After every rename, for what else follows the file. A failure is logged, since the file has moved. */
+  onRenamed?: (projectId: string, from: string, to: string) => Promise<void>
 }
 
 /** The files of each project, and watchers on the projects that are some client's active one. */
@@ -149,9 +151,23 @@ export class ProjectFiles {
 
   /**
    * Overwrites an existing file. Never creates one, so a pending save can't
-   * bring back a file an agent has just deleted.
+   * bring back a file an agent has just deleted. The watcher ignores the IDE's
+   * own writes, so a saved one is given to `announce`, for the clients other
+   * than the writer, which already knows.
    */
-  async writeFile(projectId: string, path: string, text: string, expected?: string): Promise<WriteResult> {
+  async writeFile(
+    projectId: string,
+    path: string,
+    text: string,
+    expected?: string,
+    announce?: (change: FilesChanged) => void,
+  ): Promise<WriteResult> {
+    const result = await this.write(projectId, path, text, expected)
+    if (result === 'saved') announce?.({ projectId, paths: [path] })
+    return result
+  }
+
+  private async write(projectId: string, path: string, text: string, expected?: string): Promise<WriteResult> {
     const resolution = this.resolving.then(() => this.resolveFile(projectId, path))
     this.resolving = resolution.then(() => {}, () => {})
     const file = await resolution
@@ -252,6 +268,7 @@ export class ProjectFiles {
     if (linked) await unlink(source)
     else await rename(source, target)
     this.structureChanged(projectId, [from, to, ...this.createdDirectories(target, to, created)])
+    await this.options.onRenamed?.(projectId, from, to).catch(console.error)
   }
 
   async delete(projectId: string, path: string): Promise<void> {

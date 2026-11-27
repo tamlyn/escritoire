@@ -1,31 +1,17 @@
 import { randomBytes } from 'node:crypto'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import icon from '../../build/icon.png?asset'
-import { type Api, type AppState, apiMethods } from '../shared/api'
 import type { ApiConnection } from '../shared/api-client'
 import { codexAdapter } from './agents/codex'
 import { createClaudeAdapter } from './agents/claude'
+import { type ApiServices, createApi, handleApi } from './api'
 import { ApiServer, type Connection, tokensMatch } from './api-server'
 import { type Client, Clients } from './clients'
-import {
-  gitBlame,
-  gitCommit,
-  gitDiff,
-  gitFiles,
-  gitHeadText,
-  gitHistory,
-  gitPull,
-  gitPush,
-  gitSummary,
-  gitSwitch,
-  GitWatcher,
-} from './git'
+import { gitFiles, GitWatcher } from './git'
 import { IdeServer } from './ide-server'
 import { registerSupervisorTools } from './ide-tools'
 import { DesktopAttention } from './desktop-attention'
-import { completeDirectory } from './paths'
 import { ProjectFiles } from './project-files'
 import { ProjectLifecycle } from './project-lifecycle'
 import { ProjectSearchRunner } from './project-search-runner'
@@ -35,7 +21,6 @@ import { SessionManager } from './session-manager'
 import { SessionStore } from './session-store'
 import { SettingDefaults } from './setting-defaults'
 import { watchPresence } from './presence'
-import type { PushSubscription } from '../shared/remote'
 import { PushSender } from './push'
 import { PushAttention } from './push-attention'
 import { RemoteAccess } from './remote-access'
@@ -45,168 +30,12 @@ import { Screens } from './screens'
 import { Supervisor } from './supervisor'
 import { ConnectionStore } from './sql/connection-store'
 import { Databases } from './sql/databases'
-import { separatePassword } from './sql/pgpass'
 import { installCli } from './cli/install'
 import { Terminals } from './terminals'
 import { Work } from './work'
 
-type Services = {
-  clients: Clients
-  remote: RemoteAccess
-  push: PushSender
-  projects: ProjectStore
-  sessions: SessionManager
-  lifecycle: ProjectLifecycle
-  files: ProjectFiles
-  fileLists: FileLists
-  projectSearch: ProjectSearchRunner
-  terminals: Terminals
-  screens: Screens
-  supervisor: Supervisor
-  connections: ConnectionStore
-  databases: Databases
-}
-
-/** The API as one client sees it. */
-function createApi(client: Client, { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, screens, supervisor, connections, databases }: Services): Api {
-  const activate = async (change: () => Promise<AppState>) => clients.activate(client, await change())
-  const listProjectFiles = (projectId: string) => fileLists.get(projectId)
-  // Each keystroke searches again, so a client's earlier search is abandoned.
-  let search: AbortController | null = null
-  return {
-    getState: async () => clients.state(client, projects.getState()),
-    openProject: (path) => activate(() => projects.openProject(path)),
-    activateProject: (id) => activate(() => projects.activateProject(id)),
-    closeProject: async (id) => clients.projectsChanged(await lifecycle.close(id), client),
-    removeProject: async (id) => clients.projectsChanged(await lifecycle.remove(id), client),
-    loadLayout: (projectId) => projects.loadLayout(projectId),
-    saveLayout: (projectId, layout) => projects.saveLayout(projectId, layout),
-    completeDirectory,
-    homeDirectory: async () => homedir(),
-    listPastSessions: (projectId) => sessions.listPastSessions(projectId),
-    createSession: (projectId, agent) => sessions.createSession(projectId, agent),
-    openSession: (projectId, session) => clients.openSession(client, projectId, session),
-    closeSessionView: async (session) => clients.closeSessionView(client, session),
-    sendMessage: async (session, input) => sessions.sendMessage(session, input),
-    scheduleMessage: async (session, input, sendAt) => sessions.scheduleMessage(session, input, sendAt),
-    editMessage: (session, itemId, input) => sessions.editMessage(session, itemId, input),
-    continueInNewSession: (session) => sessions.continueInNewSession(session),
-    editQueuedMessage: async (session, id, text) => sessions.editQueuedMessage(session, id, text),
-    cancelQueuedMessage: async (session, id) => sessions.cancelQueuedMessage(session, id),
-    setQueuedMessageHeld: async (session, id, held) => clients.setQueuedMessageHeld(client, session, id, held),
-    interrupt: (session) => sessions.interrupt(session),
-    getSettingChoices: (projectId, agent) => sessions.settingChoices(projectId, agent),
-    listCommands: (projectId, agent) => sessions.listCommands(projectId, agent),
-    changeSessionSettings: (session, settings, asDefault) => sessions.changeSettings(session, settings, asDefault),
-    stopTask: (session, taskId) => sessions.stopTask(session, taskId),
-    refreshUsage: (session) => sessions.refreshUsage(session),
-    rewarmSession: async (session) => sessions.rewarm(session),
-    respond: async (session, requestId, response) => sessions.respond(session, requestId, response),
-    saveDraft: async (session, draft) => sessions.saveDraft(session, draft),
-    setSessionVisible: async (session, visible) => clients.setSessionVisible(client, session, visible),
-    closeSession: async (session) => clients.closeSession(client, session),
-    listDirectory: (projectId, path) => files.listDirectory(projectId, path),
-    readFile: (projectId, path) => files.readFile(projectId, path),
-    writeFile: async (projectId, path, text, expected) => {
-      const result = await files.writeFile(projectId, path, text, expected)
-      // The watcher ignores the IDE's own writes, but other clients may have the file open.
-      if (result === 'saved') clients.sendToOthers(client, 'filesChanged', { projectId, paths: [path] })
-      return result
-    },
-    createFile: (projectId, path) => files.createFile(projectId, path),
-    createScratchFile: (projectId, extension) => files.createScratchFile(projectId, extension),
-    renameFile: async (projectId, from, to) => {
-      await files.rename(projectId, from, to)
-      // The file has moved, so the rename succeeded even if its SQL connection is forgotten.
-      await connections.moveFiles(projects.getProject(projectId).id, from, to).catch(console.error)
-    },
-    deleteFile: (projectId, path) => files.delete(projectId, path),
-    listProjectFiles,
-    projectFilePath: (projectId, path) => files.projectPathOf(projectId, path),
-    searchProject: async (projectId, query) => {
-      search?.abort()
-      const controller = (search = new AbortController())
-      return projectSearch.search(projects.getProject(projectId).path, await listProjectFiles(projectId), query, controller.signal)
-    },
-    attachTerminal: (projectId, terminalId, size) =>
-      screens.attach(client, terminalId, size, (given) => terminals.open(projectId, terminalId, given)),
-    closeTerminal: (projectId, terminalId) => terminals.close(projectId, terminalId),
-    listProcesses: async () => supervisor.list(),
-    startProcess: async (projectId, spec) => (await supervisor.start(projectId, spec)).process,
-    stopProcess: (projectId, processId) => supervisor.stop(projectId, processId),
-    restartProcess: async (projectId, processId) => void (await supervisor.restart(projectId, processId)),
-    removeProcess: async (projectId, processId) => supervisor.remove(projectId, processId),
-    attachProcess: (projectId, processId, size) => screens.attach(client, processId, size, () => supervisor.screen(projectId, processId)),
-    detachScreen: async (screenId) => screens.detach(client, screenId),
-    writeScreen: async (screenId, data) => screens.write(client, screenId, data),
-    resizeScreen: async (screenId, size) => screens.resize(client, screenId, size),
-    getGitSummary: (projectId) => gitSummary(projects.getProject(projectId).path),
-    getGitDiff: (projectId, request) =>
-      gitDiff(projects.getProject(projectId).path, request, (path) => files.readFile(projectId, path)),
-    getGitHistory: (projectId) => gitHistory(projects.getProject(projectId).path),
-    getGitCommit: (projectId, hash) => gitCommit(projects.getProject(projectId).path, hash),
-    getGitBlame: (projectId, path, text) => gitBlame(projects.getProject(projectId).path, path, text),
-    getGitHeadText: (projectId, path) => gitHeadText(projects.getProject(projectId).path, path),
-    switchGitBranch: (projectId, branch) => gitSwitch(projects.getProject(projectId).path, branch),
-    pullGit: (projectId) => gitPull(projects.getProject(projectId).path),
-    pushGit: (projectId) => gitPush(projects.getProject(projectId).path),
-    listConnections: (projectId) => connections.get(projects.getProject(projectId).id),
-    saveConnection: async (projectId, connection) => {
-      const password = connection.type === 'postgres' ? separatePassword(connection.url) : undefined
-      if (connection.type === 'postgres' && password) connection = { ...connection, url: password.url }
-      const saved = await connections.save(projects.getProject(projectId).id, connection)
-      await password?.save()
-      await databases.closeConnection(projectId, connection.id)
-      return saved
-    },
-    deleteConnection: async (projectId, connectionId) => {
-      await databases.closeConnection(projectId, connectionId)
-      return connections.delete(projects.getProject(projectId).id, connectionId)
-    },
-    setFileConnection: (projectId, path, connectionId) =>
-      connections.setFileConnection(projects.getProject(projectId).id, path, connectionId),
-    runSql: (projectId, connectionId, runId, statements) =>
-      databases.run(projects.getProject(projectId).id, connectionId, runId, statements),
-    cancelSql: (runId) => databases.cancel(runId),
-    // Otherwise a paired device could pair others, which would outlive revoking it.
-    getRemoteAccess: async () => desktopOnly(client, () => {
-      void remote.checkTailscale()
-      return remote.state()
-    }),
-    changeRemoteAccess: async (settings) => desktopOnly(client, () => remote.configure(settings)),
-    startPairing: async () => desktopOnly(client, () => remote.startPairing()),
-    revokeDevice: async (deviceId) => desktopOnly(client, () => remote.revoke(deviceId)),
-    publishRemoteAccess: async () => desktopOnly(client, () => remote.publish()),
-    getPushKey: () => push.publicKey(),
-    setPushSubscription: async (subscription) => {
-      if (client.deviceId === null) throw new Error('Only a paired device can receive notifications.')
-      if (!isPushSubscription(subscription)) throw new Error('Not a push subscription.')
-      await remote.setPushSubscription(client.deviceId, subscription)
-    },
-  }
-}
-
-/** Main will send requests to this address, so it must at least be a secure web address. */
-function isPushSubscription({ endpoint, keys }: PushSubscription): boolean {
-  return URL.canParse(endpoint) && new URL(endpoint).protocol === 'https:' && typeof keys?.p256dh === 'string' && typeof keys.auth === 'string'
-}
-
-function desktopOnly<T>(client: Client, action: () => T): T {
-  if (!client.desktop) throw new Error('Only the desktop can manage remote access.')
-  return action()
-}
-
 function logFailures(results: PromiseSettledResult<unknown>[]): void {
   for (const result of results) if (result.status === 'rejected') console.error(result.reason)
-}
-
-function handleApi(api: Api, work: Work): (method: string, args: unknown[]) => Promise<unknown> {
-  const methods = new Set<string>(apiMethods)
-  return (method, args) => {
-    if (!methods.has(method)) return Promise.reject(new Error(`Unknown method: ${method}`))
-    const handler = api[method as keyof Api] as (...args: unknown[]) => Promise<unknown>
-    return work.run(() => handler(...args))
-  }
 }
 
 // The window controls drawn over the header on Windows and Linux. Electron
@@ -392,6 +221,8 @@ void app.whenReady().then(async () => {
       send('gitChanged', { projectId })
     },
     trash: (path) => shell.trashItem(path),
+    // An SQL file keeps its connection.
+    onRenamed: async (projectId, from, to) => void (await connections.moveFiles(projectId, from, to)),
   })
   const gitWatcher = new GitWatcher({
     projectPath: (projectId) => projects.getProject(projectId).path,
@@ -426,7 +257,7 @@ void app.whenReady().then(async () => {
   const apiWork = new Work()
   // Agents start processes through the IDE server, so they stop first, as when quitting.
   const lifecycle = new ProjectLifecycle(projects, [[sessions], [terminals, supervisor, databases, connections]])
-  const services: Services = { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, screens, supervisor, connections, databases }
+  const services: ApiServices = { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, screens, supervisor, connections, databases }
   // The API work belongs to the app rather than the connection, so quitting waits for it all.
   function serve(client: Client): Connection {
     // A client that is reconnecting missed whatever changed while it was away.

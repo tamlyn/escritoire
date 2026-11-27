@@ -112,6 +112,38 @@ test('renames and moves without replacing anything', async () => {
   expect(await readdir(root)).toContain('B.md')
 })
 
+test('announces a saved write, and nothing for a missing file', async () => {
+  await writeFile(join(root, 'a.txt'), 'one')
+  const announced: FilesChanged[] = []
+  const announce = (change: FilesChanged) => announced.push(change)
+
+  expect(await files.writeFile('p', 'a.txt', 'two', 'one', announce)).toBe('saved')
+  expect(await files.writeFile('p', 'gone.txt', 'two', 'one', announce)).toBe('missing')
+  await expect(files.writeFile('p', 'a.txt', 'three', 'stale', announce)).rejects.toThrow()
+  expect(announced).toEqual([{ projectId: 'p', paths: ['a.txt'] }])
+})
+
+test('tells what follows a file where it moved, and still renames when that fails', async () => {
+  const renamed: string[][] = []
+  const following = new ProjectFiles({
+    projectPath: () => root,
+    send: () => {},
+    trash: (path) => rm(path),
+    onRenamed: async (projectId, from, to) => {
+      renamed.push([projectId, from, to])
+      throw new Error('Not this time')
+    },
+  })
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await writeFile(join(root, 'q.sql'), '')
+
+  await following.rename('p', 'q.sql', 'sql/q.sql')
+  expect(renamed).toEqual([['p', 'q.sql', 'sql/q.sql']])
+  expect(await readFile(join(root, 'sql', 'q.sql'), 'utf8')).toBe('')
+  expect(error).toHaveBeenCalled()
+  error.mockRestore()
+})
+
 test('trashes a symlink rather than what it links to', async () => {
   await writeFile(join(root, 'target.md'), 'x')
   await symlink(join(root, 'target.md'), join(root, 'link.md'))

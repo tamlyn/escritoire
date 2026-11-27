@@ -134,7 +134,9 @@ export class RemoteAccess {
     return this.saved.devices.flatMap(({ id, pushSubscription }) => pushSubscription ? [{ deviceId: id, subscription: pushSubscription }] : [])
   }
 
-  async setPushSubscription(deviceId: string, subscription: PushSubscription): Promise<void> {
+  async setPushSubscription(deviceId: string | null, subscription: PushSubscription): Promise<void> {
+    if (deviceId === null) throw new Error('Only a paired device can receive notifications.')
+    if (!isPushSubscription(subscription)) throw new Error('Not a push subscription.')
     const device = this.saved.devices.find((d) => d.id === deviceId)
     if (!device) return
     device.pushSubscription = subscription
@@ -320,4 +322,9 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 
 function sendJson(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
+}
+
+/** Main will send requests to this address, so it must at least be a secure web address. */
+function isPushSubscription({ endpoint, keys }: PushSubscription): boolean {
+  return URL.canParse(endpoint) && new URL(endpoint).protocol === 'https:' && typeof keys?.p256dh === 'string' && typeof keys.auth === 'string'
 }

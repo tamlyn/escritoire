@@ -171,6 +171,18 @@ test('ends the code after a few minutes', async () => {
   }
 })
 
+test('takes push subscriptions only from paired devices, for secure endpoints', async () => {
+  remote.startPairing()
+  await pair(remote.state().pairing!.code)
+  const [device] = remote.state().devices
+  const keys = { p256dh: 'p', auth: 'a' }
+
+  await expect(remote.setPushSubscription(null, { endpoint: 'https://push.example/1', keys })).rejects.toThrow('paired device')
+  await expect(remote.setPushSubscription(device!.id, { endpoint: 'http://push.example/1', keys })).rejects.toThrow('Not a push subscription')
+  await expect(remote.setPushSubscription(device!.id, { endpoint: 'https://push.example/1' } as never)).rejects.toThrow('Not a push subscription')
+  expect(remote.pushTargets()).toEqual([])
+})
+
 test('keeps a push subscription with its device until the device is revoked', async () => {
   const subscription = { endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }
   remote.startPairing()
