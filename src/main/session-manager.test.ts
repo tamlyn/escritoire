@@ -519,7 +519,9 @@ describe('SessionManager', () => {
     const { view } = await manager.openSession('p1', pointer)
     runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
 
-    expect(() => manager.editQueuedMessage(pointer, view.queued[0]!.id, 'Too late')).toThrow('already sent')
+    expect(() => manager.editQueuedMessage(pointer, view.queued[0]!.id, 'Too late')).toThrow('already gone')
+    const { view: after } = await manager.openSession('p1', pointer)
+    expect(after.items).toContainEqual(expect.objectContaining({ kind: 'notice', level: 'error', text: expect.stringContaining('Too late') }))
   })
   it('starts runs with the chosen settings and changes the running one', async () => {
     const { manager, runs, dataDir } = await setup()

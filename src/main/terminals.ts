@@ -82,7 +82,8 @@ export class Terminals {
     // Together, since finding a shell's directory runs `lsof` on macOS.
     await Promise.all(closing.map(async ([terminalId, terminal]) => {
       saved[terminalId] = await terminal.save(this.options.projectPath(projectId))
-      this.options.screens.dispose(terminalId)
+      // A tab attaching while this saved has started a new shell under the same id.
+      this.options.screens.dispose(terminalId, terminal.screen)
     }))
     await writeJson(this.path(projectId), saved)
   }

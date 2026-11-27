@@ -99,6 +99,19 @@ describe('Screens', () => {
     expect(phone.received).toHaveLength(1)
   })
 
+  it('leaves a newer screen with the id when disposing an older one', async () => {
+    const phone = viewer()
+    const next = screens.create('t1', phoneSize)
+    await screens.attach(phone, 't1', phoneSize, () => next)
+    const disposeNext = vi.spyOn(next, 'dispose')
+
+    screens.dispose('t1', screen)
+    next.write('x')
+
+    expect(disposeNext).not.toHaveBeenCalled()
+    expect(phone.received).toHaveLength(1)
+  })
+
   it('forgets a client whose screen failed to open', async () => {
     const desktop = viewer()
     await expect(screens.attach(desktop, 'missing', desktopSize, () => { throw new Error('No process') })).rejects.toThrow()

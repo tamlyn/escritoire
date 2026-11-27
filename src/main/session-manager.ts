@@ -309,7 +309,12 @@ export class SessionManager {
 
   editQueuedMessage(pointer: SessionPointer, id: string, text: string): void {
     // The hold that protects an edit can reach main after the message went.
-    if (!this.current(pointer).queue.edit(id, text)) throw new Error('That message was already sent, so the edit was lost.')
+    const session = this.current(pointer)
+    if (session.queue.edit(id, text)) return
+    // Told in the transcript, since the queued message's editor has gone with it.
+    const message = `The queued message had already gone, so this edit wasn't sent: ${text}`
+    this.apply(session, { type: 'itemUpserted', item: { kind: 'notice', id: randomUUID(), level: 'error', text: message } })
+    throw new Error(message)
   }
 
   cancelQueuedMessage(pointer: SessionPointer, id: string): void {

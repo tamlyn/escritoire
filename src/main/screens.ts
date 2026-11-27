@@ -29,9 +29,13 @@ export class Screens {
     return screen
   }
 
-  /** Stops the screen's process and detaches every client from it. */
-  dispose(screenId: string): void {
-    this.screens.get(screenId)?.dispose()
+  /**
+   * Stops the screen's process and detaches every client from it. Given
+   * `screen`, a newer screen that has since taken the id is left alone.
+   */
+  dispose(screenId: string, screen = this.screens.get(screenId)): void {
+    screen?.dispose()
+    if (this.screens.get(screenId) !== screen) return
     this.screens.delete(screenId)
     this.viewers.delete(screenId)
     this.sizes.delete(screenId)
