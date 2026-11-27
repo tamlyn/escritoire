@@ -256,7 +256,8 @@ class CodexRun implements AgentRun {
   private closed = false
   private turnId?: string
   private interruptRequested = false
-  private starting = false
+  /** One turn starts at a time; settles once `turn/start` has answered. */
+  private starting?: Promise<void>
   private working = false
   private completedTurns = new Set<string>()
   private queue: UserInput[] = []
@@ -312,12 +313,17 @@ class CodexRun implements AgentRun {
       await this.startThread()
     }
   }
-  send(input: UserInput): void { if (!this.closed) { this.queue.push(input); void this.drain() } }
-  private async drain(): Promise<void> {
+  send(input: UserInput): void { if (!this.closed) { this.queue.push(input); this.drain() } }
+  private drain(): void {
     if (this.closed || this.starting || this.turnId || !this.queue.length) return
-    this.starting = true
+    this.starting = this.start(this.queue.shift()!).finally(() => { this.starting = undefined })
+  }
+  /** Drains once the turn being started has its id, so a turn that ends before then doesn't start another early. */
+  private drainWhenStarted(): void {
+    void (this.starting ?? Promise.resolve()).then(() => this.drain())
+  }
+  private async start(input: UserInput): Promise<void> {
     this.interruptRequested = false
-    const input = this.queue.shift()!
     this.setWorking(true)
     try {
       await this.ready
@@ -325,13 +331,13 @@ class CodexRun implements AgentRun {
       if (parseCommand(input.text)?.name === 'clear') {
         await this.startThread()
         this.setWorking(false)
-        void Promise.resolve().then(() => this.drain())
+        this.drainWhenStarted()
         return
       }
       const turn = await this.startTurn(input)
       if (!this.completedTurns.has(turn.id)) this.turnId ??= turn.id
       if (this.interruptRequested && this.turnId) await this.interrupt()
-    } catch (e) { this.fail(e) } finally { this.starting = false }
+    } catch (e) { this.fail(e) }
   }
   /** Moves the run to a new thread. */
   private async startThread(): Promise<void> {
@@ -443,8 +449,7 @@ class CodexRun implements AgentRun {
         this.completedTurns.add(turn.id)
         if (turn.status === 'failed') { this.fail(new Error(turn.error?.message ?? 'Codex turn failed')); return }
         this.setWorking(false)
-        // Start only after a pending turn/start response has been consumed.
-        void Promise.resolve().then(async () => { while (this.starting && !this.closed) await new Promise((r) => setTimeout(r, 0)); await this.drain() })
+        this.drainWhenStarted()
         break
       }
       case 'item/started': case 'item/completed': {

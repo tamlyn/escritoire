@@ -65,6 +65,8 @@ export function useSession(projectId: string, pointer: SessionPointer): OpenSess
   useEffect(() => {
     const session = { agent, agentSessionId }
     let seq: number | undefined
+    // The pointer can change in place, as when the phone follows a reset, and the old snapshot arrive after the new one.
+    let disposed = false
     // Events can arrive before the snapshot does; hold them until it has.
     const early: SessionEvent[] = []
 
@@ -85,6 +87,7 @@ export function useSession(projectId: string, pointer: SessionPointer): OpenSess
     })
 
     void api.openSession(projectId, session).then((opened) => {
+      if (disposed) return
       seq = opened.seq
       const later = early.filter((e) => e.seq > opened.seq)
       if (later.length > 0) seq = later[later.length - 1]!.seq
@@ -98,6 +101,7 @@ export function useSession(projectId: string, pointer: SessionPointer): OpenSess
     })
 
     return () => {
+      disposed = true
       unsubscribe()
       void api.closeSessionView(session)
     }

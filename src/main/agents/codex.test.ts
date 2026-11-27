@@ -207,6 +207,24 @@ describe('Codex adapter', () => {
     expect(view).toBe(oldView)
   })
 
+  it('starts the next turn only once a turn that ended before its start was answered is done starting', async () => {
+    let answer = (_: unknown) => {}
+    mocks.call.mockImplementation((method: string) => method === 'turn/start'
+      ? new Promise((resolve) => { answer = resolve })
+      : Promise.resolve({}))
+    const run = codexAdapter.start({ cwd: '/project', agentSessionId: 'thread', settings: {} }, () => {})
+    run.send({ text: 'Hello', images: [] })
+    run.send({ text: 'Next', images: [] }); await tick()
+    mocks.clients[0].onMessage({ method: 'turn/completed', params: { turn: { id: 'first', status: 'completed' } } })
+    await tick()
+    expect(mocks.call.mock.calls.filter(([m]) => m === 'turn/start')).toHaveLength(1)
+    answer({ turn: { id: 'first' } }); await tick()
+    const starts = mocks.call.mock.calls.filter(([m]) => m === 'turn/start')
+    expect(starts).toHaveLength(2)
+    expect(starts[1]![1].input[0]).toMatchObject({ text: 'Next' })
+    run.close()
+  })
+
   it('interrupts the active turn and drops queued input', async () => {
     mocks.call.mockImplementation(async (method: string) => method === 'turn/start' ? { turn: { id: 'turn' } } : {})
     const run = codexAdapter.start({ cwd: '/project', agentSessionId: 'thread', settings: {} }, () => {})
