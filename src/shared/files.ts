@@ -12,6 +12,9 @@ export type FileContent =
 
 export type WriteResult = 'saved' | 'missing'
 
+/** Why a save was refused: the file changed on disk since the editor last read it. */
+export const changedOnDiskMessage = 'File changed on disk. Copy your edits and reopen the tab to resolve the conflict.'
+
 /** Paths affected by tree mutations or content changes. */
 export type FilesChanged = { projectId: string; paths: string[] }
 

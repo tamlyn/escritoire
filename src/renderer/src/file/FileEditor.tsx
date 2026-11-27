@@ -19,11 +19,11 @@ import { runCommandKey } from '../commands'
 import { blameGutter } from './blame'
 import { changeMarkers } from './change-markers'
 import { changeFromDisk, editorTheme, loadLanguage } from './editor'
+import { FileDocument } from './file-document'
 import { findPanel } from './find-panel'
 import { followReveals } from './reveal'
 import { runGutter, setRunningTasks } from './run-gutter'
 
-const saveDelayMs = 500
 // The position lives in the project layout, which is rewritten on every save.
 const positionSaveDelayMs = 1500
 
@@ -82,10 +82,7 @@ export function Editor({
   const parentRef = useRef<HTMLDivElement>(null)
   const ownViewRef = useRef<EditorView>(null)
   const viewRef = externalViewRef ?? ownViewRef
-  const unsaved = useRef<string | null>(null)
-  const writing = useRef(0)
-  const baseline = useRef(content.text)
-  const [diskContent, setDiskContent] = useState(content)
+  const documentRef = useRef<FileDocument>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const onPositionChangedRef = useRef(onPositionChanged)
   onPositionChangedRef.current = onPositionChanged
@@ -100,7 +97,6 @@ export function Editor({
   const blameCompartment = useRef(new Compartment()).current
 
   useEffect(() => {
-    let saveTimer: ReturnType<typeof setTimeout> | undefined
     let positionTimer: ReturnType<typeof setTimeout> | undefined
     // Read as it changes, since once the editor unmounts it has no scroll position to read.
     let position: EditorPosition | undefined
@@ -116,33 +112,25 @@ export function Editor({
       positionTimer = setTimeout(reportPosition, positionSaveDelayMs)
     }
 
-    let pending: Promise<void> = Promise.resolve()
-    const save = (): Promise<void> => {
-      clearTimeout(saveTimer)
-      pending = pending.then(async () => {
-        const text = unsaved.current
-        if (text === null) return
-        unsaved.current = null
-        writing.current++
-        try {
-          await api.writeFile(projectId, path, text, baseline.current)
-          baseline.current = text
-          setSaveError(null)
+    // Assigned once the editor exists; the document can't change before then.
+    let shown: EditorView | undefined
+    const file = new FileDocument(content.text, {
+      path,
+      port: {
+        write: (text, expected) => api.writeFile(projectId, path, text, expected),
+        read: async () => {
           const latest = await api.readFile(projectId, path)
-          if (latest.kind === 'text') setDiskContent(latest)
-        } catch (error) {
-          unsaved.current ??= text
-          setSaveError(error instanceof Error ? error.message : String(error))
-        } finally {
-          writing.current--
-        }
-      })
-      return pending
-    }
-    const flush = async () => {
-      await save()
-      if (unsaved.current !== null) throw new Error(`Couldn't save ${path}`)
-    }
+          return latest.kind === 'text' ? latest.text : null
+        },
+      },
+      apply: (text) => {
+        if (!shown || shown.state.sliceDoc() === text) return
+        shown.dispatch({ changes: changeFromDisk(shown.state, text), annotations: fromDisk.of(true) })
+      },
+      onError: setSaveError,
+    })
+    documentRef.current = file
+    const flush = () => file.flush()
     flushers.add(flush)
 
     const language = new Compartment()
@@ -181,12 +169,10 @@ export function Editor({
           onTextChangedRef.current?.(update.state.sliceDoc())
           if (update.transactions.every((tr) => tr.annotation(fromDisk))) return
           // sliceDoc rather than doc.toString, which always joins lines with \n.
-          unsaved.current = update.state.sliceDoc()
-          clearTimeout(saveTimer)
-          saveTimer = setTimeout(save, saveDelayMs)
+          file.edited(update.state.sliceDoc())
         }),
         EditorView.domEventHandlers({
-          blur: () => { void save() },
+          blur: () => { void file.save() },
           scroll: (_event, view) => positionChanged(view),
         }),
       ],
@@ -199,6 +185,7 @@ export function Editor({
       state: cursor === undefined ? state : state.update({ selection: { anchor: clamp(cursor) } }).state,
       scrollTo: scrollPos === undefined ? undefined : EditorView.scrollIntoView(clamp(scrollPos), { y: 'start' }),
     })
+    shown = view
     viewRef.current = view
     loadLanguage(view, language, baseName(path))
     const stopFollowing = followReveals(view, projectId, path, () => onRevealRef.current?.())
@@ -207,24 +194,13 @@ export function Editor({
       stopFollowing()
       flushers.delete(flush)
       reportPosition()
-      save()
+      void file.save()
       view.destroy()
       viewRef.current = null
     }
   }, [projectId, path])
 
-  useEffect(() => { setDiskContent(content) }, [content])
-  useEffect(() => {
-    const view = viewRef.current
-    if (!view || writing.current > 0) return
-    if (unsaved.current !== null) {
-      if (diskContent.text !== baseline.current) setSaveError('File changed on disk. Copy your edits and reopen the tab to resolve the conflict.')
-      return
-    }
-    baseline.current = diskContent.text
-    if (view.state.sliceDoc() === diskContent.text) return
-    view.dispatch({ changes: changeFromDisk(view.state, diskContent.text), annotations: fromDisk.of(true) })
-  }, [diskContent])
+  useEffect(() => { documentRef.current?.diskChanged(content.text) }, [content])
 
   function blameExtension() {
     return blameGutter({

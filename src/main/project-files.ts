@@ -2,7 +2,7 @@ import { type FSWatcher, watch as watchDirectory } from 'node:fs'
 import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import watcher from '@parcel/watcher'
-import { type DirectoryEntry, type FileContent, type FilesChanged, parentPath, type WriteResult } from '../shared/files'
+import { changedOnDiskMessage, type DirectoryEntry, type FileContent, type FilesChanged, parentPath, type WriteResult } from '../shared/files'
 import { expandHome } from './paths'
 import { ProjectWatches } from './project-watches'
 
@@ -164,7 +164,7 @@ export class ProjectFiles {
         })
         if (current === undefined) return 'missing' as const
         // Already the given text: a retry of a write whose reply was lost with the connection.
-        if (current !== expected && current !== text) throw new Error('File changed on disk. Reopen the tab to load it; copy your edits first.')
+        if (current !== expected && current !== text) throw new Error(changedOnDiskMessage)
       }
       return this.writeQueued(projectId, file, text)
     })
