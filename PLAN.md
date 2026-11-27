@@ -8,7 +8,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 
 - [14. Start and control supervised commands](docs/plans/14-process-workflow.md)
 - [16. Investigate Unicode in the terminal](docs/plans/16-terminal-unicode.md)
-- [17. Reduce the width of the Git history graph](docs/plans/17-git-graph.md)
 
 ## Transcript animation
 

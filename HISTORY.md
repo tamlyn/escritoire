@@ -211,7 +211,7 @@ Learnings from The Running Man carried over:
 ### Git
 
 - **A summary, not detailed review:** which files changed (staged, unstaged, untracked) and how much, per project. The file tree colours changed files and the directories containing them in JetBrains' Islands theme colours, and greys out ignored files and directories.
-- Commit history as a graph across local and remote branches and tags, with branch heads and tags labelled. A commit opens to show its message and files, each with its diff.
+- Commit history as a graph across local and remote branches and tags, with branch heads and tags labelled. Commits are in topological order, and a lane that reaches a commit another lane further left already awaits ends there, so its lane is reused. A commit opens to show its message and files, each with its diff.
 - Drill into a file's diff, staged, unstaged or in a commit.
 - Switch branch, pull and push. These use the user's own git configuration and credentials; a prompt for credentials fails rather than waiting.
 - Git blame in the editor gutter, toggled per file tab.
