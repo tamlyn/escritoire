@@ -51,13 +51,18 @@ export function WorkingAnimation() {
   return <canvas ref={ref} role="img" aria-label="Working" className="text-primary size-3.5" />
 }
 
-/** A 3:2 figure whose phase drifts, so it slowly turns like an oscilloscope trace. */
+/**
+ * A 3:2 figure whose phase drifts, so it slowly turns like an oscilloscope trace.
+ * A drift alone brings the same figure back every few seconds, so a slow wobble at
+ * an unrelated rate varies how it turns.
+ */
 const lissajous: Draw = (ctx, t) => {
   const center = size / 2
   const radius = size * 0.4
   const segments = 60
   const span = 2.2
-  const at = (u: number) => [center + radius * Math.sin(4.8 * u + u * 0.35), center + radius * Math.sin(3.2 * u)] as const
+  const at = (u: number) =>
+    [center + radius * Math.sin(4.8 * u + u * 0.35), center + radius * Math.sin(3.2 * u + 1.3 * Math.sin(0.11 * u))] as const
   ctx.lineWidth = 1.1
   ctx.lineCap = 'round'
   let previous = at(t - span)
@@ -78,8 +83,11 @@ const orbit: Draw = (ctx, t) => {
   const radius = size * 0.36
   const inclination = 1.15
   const tail = 6
+  // Evenly spaced speeds would bring the dots back into the same arrangement every
+  // half a minute; golden-ratio steps keep them from lining up again.
+  const speeds = [3.1, 3.83, 4.28]
   const at = (i: number, u: number) => {
-    const angle = u * (3.1 + i * 0.73) + i * 2
+    const angle = u * speeds[i]! + i * 2
     const x = Math.cos(angle) * radius
     const y = Math.sin(angle) * radius * Math.cos(inclination)
     const z = Math.sin(angle) * radius * Math.sin(inclination)

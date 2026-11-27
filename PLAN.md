@@ -8,10 +8,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 
 - [14. Start and control supervised commands](docs/plans/14-process-workflow.md)
 
-## Transcript animation
-
-- [18. Investigate repetition in the working animation](docs/plans/18-working-animation.md)
-
 ## Architecture and project windows
 
 The architecture review rated queue ownership (19) as a strong recommendation. Revisit 19 when queued delivery changes. The shared snapshot handover (20) is worth exploring when working on reconnection. Task 23 establishes the shared project state used by 24.
