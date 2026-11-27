@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Screens } from './screens'
 import { Supervisor } from './supervisor'
 
 let root: string
@@ -13,7 +14,7 @@ let supervisor: Supervisor
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-supervisor-')))
   await mkdir(join(root, 'web'))
-  supervisor = new Supervisor({ projectPath: () => root, send: () => {}, onChanged: () => {}, portScanMs: 100 })
+  supervisor = new Supervisor({ projectPath: () => root, screens: new Screens(), onChanged: () => {}, portScanMs: 100 })
 })
 
 afterEach(async () => {
@@ -87,7 +88,7 @@ test("shows the ports a process's tree listens on, with a URL for HTTP", async (
 
 test('scans for ports again when a process prints, after scanning has backed off', async () => {
   // Scans at 20, 40, 80, 160 and 320ms, so they've ended before the server listens.
-  supervisor = new Supervisor({ projectPath: () => root, send: () => {}, onChanged: () => {}, portScanMs: 20 })
+  supervisor = new Supervisor({ projectPath: () => root, screens: new Screens(), onChanged: () => {}, portScanMs: 20 })
   const server = `setTimeout(() => require('node:net').createServer().listen(0, '127.0.0.1', () => console.log('listening')), 1500)`
   await writeFile(join(root, 'late.js'), server)
   await supervisor.start('p', { command: `"${globalThis.process.execPath}" late.js` })

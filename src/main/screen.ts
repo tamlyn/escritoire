@@ -19,11 +19,12 @@ type PtyExit = { exitCode: number; signal?: number }
 
 /**
  * A process running under a pty, with its output parsed into a headless xterm
- * so a tab can unmount and later redraw from a snapshot. Output is passed on
- * only while a tab is attached. Used for terminals and supervised processes.
+ * so a tab can unmount and later redraw from a snapshot. Used for terminals
+ * and supervised processes, through `Screens`.
  */
 export class PtyScreen {
-  attached = false
+  /** Called for input that arrives while no process is running. */
+  onStoppedInput: (() => void) | null = null
   /** What a terminal's requests must carry to be obeyed; none are while it's `null`. */
   requestToken: string | null = null
   /** Called with each request from the process, such as to open a file. */
@@ -98,7 +99,8 @@ export class PtyScreen {
 
   /** Input for the process, as typed. */
   input(data: string): void {
-    this.pty?.write(data)
+    if (this.pty) this.pty.write(data)
+    else this.onStoppedInput?.()
   }
 
   resize(size: ScreenSize): void {
@@ -143,7 +145,7 @@ export class PtyScreen {
       }
     })
     const seq = ++this.seq
-    if (this.attached) this.onOutput(data, seq)
+    this.onOutput(data, seq)
   }
 }
 

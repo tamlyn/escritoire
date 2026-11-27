@@ -29,7 +29,7 @@ export function PhoneTerminal({ terminalId }: { terminalId: string }) {
 
   function write(data: string) {
     if (ctrlRef.current) setCtrl(false)
-    void api.writeTerminal(terminalId, ctrlRef.current ? withCtrl(data) : data)
+    void api.writeScreen(terminalId, ctrlRef.current ? withCtrl(data) : data)
   }
 
   return (

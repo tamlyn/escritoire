@@ -53,9 +53,9 @@ export function ProcessTab({ processId, command, cwd, task }: ProcessTabProps) {
             autoFocus={shown}
             connection={{
               attach: (size) => api.attachProcess(projectId, processId, size),
-              detach: () => void api.detachProcess(processId),
-              write: (data) => void api.writeProcess(projectId, processId, data),
-              resize: (size) => void api.resizeProcess(projectId, processId, size),
+              detach: () => void api.detachScreen(processId),
+              write: (data) => void api.writeScreen(processId, data),
+              resize: (size) => void api.resizeScreen(processId, size),
             }}
           />
         ) : (

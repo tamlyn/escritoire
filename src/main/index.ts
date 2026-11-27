@@ -8,7 +8,7 @@ import type { ApiConnection } from '../shared/api-client'
 import { codexAdapter } from './agents/codex'
 import { createClaudeAdapter } from './agents/claude'
 import { ApiServer, type Connection, tokensMatch } from './api-server'
-import { type Client, Clients, type ScreenHost } from './clients'
+import { type Client, Clients } from './clients'
 import {
   gitBlame,
   gitCommit,
@@ -41,6 +41,7 @@ import { PushAttention } from './push-attention'
 import { RemoteAccess } from './remote-access'
 import { TailscaleCli } from './tailscale'
 import { loadShellEnv } from './shell-env'
+import { Screens } from './screens'
 import { Supervisor } from './supervisor'
 import { ConnectionStore } from './sql/connection-store'
 import { Databases } from './sql/databases'
@@ -60,29 +61,18 @@ type Services = {
   fileLists: FileLists
   projectSearch: ProjectSearchRunner
   terminals: Terminals
+  screens: Screens
   supervisor: Supervisor
   connections: ConnectionStore
   databases: Databases
 }
 
 /** The API as one client sees it. */
-function createApi(client: Client, { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, supervisor, connections, databases }: Services): Api {
+function createApi(client: Client, { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, screens, supervisor, connections, databases }: Services): Api {
   const activate = async (change: () => Promise<AppState>) => clients.activate(client, await change())
   const listProjectFiles = (projectId: string) => fileLists.get(projectId)
   // Each keystroke searches again, so a client's earlier search is abandoned.
   let search: AbortController | null = null
-  const terminalHost: ScreenHost = {
-    attach: (projectId, terminalId, size) => terminals.attach(projectId, terminalId, size),
-    detach: (terminalId) => terminals.detach(terminalId),
-    write: (_projectId, terminalId, data) => terminals.write(terminalId, data),
-    resize: (_projectId, terminalId, size) => terminals.resize(terminalId, size),
-  }
-  const processHost: ScreenHost = {
-    attach: (projectId, processId, size) => supervisor.attach(projectId, processId, size),
-    detach: (processId) => supervisor.detach(processId),
-    write: (projectId, processId, data) => supervisor.write(projectId, processId, data),
-    resize: (projectId, processId, size) => supervisor.resize(projectId, processId, size),
-  }
   return {
     getState: async () => clients.state(client, projects.getState()),
     openProject: (path) => activate(() => projects.openProject(path)),
@@ -138,26 +128,18 @@ function createApi(client: Client, { clients, remote, push, projects, sessions, 
       const controller = (search = new AbortController())
       return projectSearch.search(projects.getProject(projectId).path, await listProjectFiles(projectId), query, controller.signal)
     },
-    attachTerminal: (projectId, terminalId, size) => clients.attachScreen(client, terminalHost, projectId, terminalId, size),
-    detachTerminal: async (terminalId) => clients.detachScreen(client, terminalId),
-    writeTerminal: async (terminalId, data) => clients.writeScreen(client, terminalId, data),
-    resizeTerminal: async (terminalId, size) => clients.resizeScreen(client, terminalId, size),
-    closeTerminal: async (projectId, terminalId) => {
-      clients.screenClosed(terminalId)
-      await terminals.close(projectId, terminalId)
-    },
+    attachTerminal: (projectId, terminalId, size) =>
+      screens.attach(client, terminalId, size, (given) => terminals.open(projectId, terminalId, given)),
+    closeTerminal: (projectId, terminalId) => terminals.close(projectId, terminalId),
     listProcesses: async () => supervisor.list(),
     startProcess: async (projectId, spec) => (await supervisor.start(projectId, spec)).process,
     stopProcess: (projectId, processId) => supervisor.stop(projectId, processId),
     restartProcess: async (projectId, processId) => void (await supervisor.restart(projectId, processId)),
-    removeProcess: async (projectId, processId) => {
-      supervisor.remove(projectId, processId)
-      clients.screenClosed(processId)
-    },
-    attachProcess: (projectId, processId, size) => clients.attachScreen(client, processHost, projectId, processId, size),
-    detachProcess: async (processId) => clients.detachScreen(client, processId),
-    writeProcess: async (_projectId, processId, data) => clients.writeScreen(client, processId, data),
-    resizeProcess: async (_projectId, processId, size) => clients.resizeScreen(client, processId, size),
+    removeProcess: async (projectId, processId) => supervisor.remove(projectId, processId),
+    attachProcess: (projectId, processId, size) => screens.attach(client, processId, size, () => supervisor.screen(projectId, processId)),
+    detachScreen: async (screenId) => screens.detach(client, screenId),
+    writeScreen: async (screenId, data) => screens.write(client, screenId, data),
+    resizeScreen: async (screenId, size) => screens.resize(client, screenId, size),
     getGitSummary: (projectId) => gitSummary(projects.getProject(projectId).path),
     getGitDiff: (projectId, request) =>
       gitDiff(projects.getProject(projectId).path, request, (path) => files.readFile(projectId, path)),
@@ -373,9 +355,10 @@ void app.whenReady().then(async () => {
     projectName,
     focusSession: (session) => send('focusSession', session),
   })
+  const screens = new Screens()
   const supervisor = new Supervisor({
     projectPath: (projectId) => projects.getProject(projectId).path,
-    send: (output) => send('screenOutput', output),
+    screens,
     onChanged: (processes) => send('processesChanged', processes),
   })
   const ideServer = await IdeServer.start((mcp, projectId) => {
@@ -420,12 +403,12 @@ void app.whenReady().then(async () => {
   const terminals = new Terminals({
     dataDir,
     projectPath: (projectId) => projects.getProject(projectId).path,
-    send: (output) => send('screenOutput', output),
+    screens,
     binDir: await installCli(dataDir),
-    onOpenFile: (projectId, terminalId, path) => clients.openFileFromScreen(terminalId, { projectId, path }),
+    onOpenFile: (projectId, terminalId, path) => screens.userOf(terminalId)?.send('openFile', { projectId, path }),
     onRunCommand: (projectId, terminalId, cwd, command) => {
       supervisor.start(projectId, { command, cwd }).then(
-        ({ process }) => clients.openProcessFromScreen(terminalId, process),
+        ({ process }) => screens.userOf(terminalId)?.send('openProcess', process),
         console.error,
       )
     },
@@ -443,13 +426,16 @@ void app.whenReady().then(async () => {
   const apiWork = new Work()
   // Agents start processes through the IDE server, so they stop first, as when quitting.
   const lifecycle = new ProjectLifecycle(projects, [[sessions], [terminals, supervisor, databases, connections]])
-  const services: Services = { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, supervisor, connections, databases }
+  const services: Services = { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, screens, supervisor, connections, databases }
   // The API work belongs to the app rather than the connection, so quitting waits for it all.
   function serve(client: Client): Connection {
     // A client that is reconnecting missed whatever changed while it was away.
     client.send('sessionsChanged', sessions.summaries())
     client.send('processesChanged', supervisor.list())
-    return { handle: handleApi(createApi(client, services), apiWork), close: () => clients.disconnect(client) }
+    return { handle: handleApi(createApi(client, services), apiWork), close: () => {
+      clients.disconnect(client)
+      screens.release(client)
+    } }
   }
 
   // The desktop window has a listener of its own, so turning remote access on

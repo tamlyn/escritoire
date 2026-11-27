@@ -4,9 +4,10 @@ import { readlink } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { delimiter } from 'node:path'
 import { promisify } from 'node:util'
-import type { ScreenOutput, ScreenSize, ScreenSnapshot } from '../shared/screen'
+import type { ScreenSize } from '../shared/screen'
 import { deleteJson, projectJsonPath, readJson, writeJson } from './json-file'
-import { notice, PtyScreen } from './screen'
+import { notice, type PtyScreen } from './screen'
+import type { Screens } from './screens'
 
 /** What's kept of a terminal between a project closing and reopening. */
 type SavedTerminal = { cwd: string; scrollback: string }
@@ -15,7 +16,7 @@ type ProjectTerminals = Record<string, SavedTerminal>
 type TerminalsOptions = {
   dataDir: string
   projectPath: (projectId: string) => string
-  send: (output: ScreenOutput) => void
+  screens: Screens
   /** Holds the `escritoire` command, which terminals (not processes or agents) get on their PATH. */
   binDir: string
   /** A program in the terminal asked for the file to be opened. */
@@ -35,15 +36,10 @@ export class Terminals {
 
   constructor(private readonly options: TerminalsOptions) {}
 
-  /**
-   * Starts the terminal's shell if it isn't running, restoring saved
-   * scrollback and directory, and sends its output until detached.
-   */
-  async attach(projectId: string, terminalId: string, size: ScreenSize): Promise<ScreenSnapshot> {
+  /** The terminal's screen, starting its shell if it isn't running and restoring saved scrollback and directory. */
+  async open(projectId: string, terminalId: string, size: ScreenSize): Promise<PtyScreen> {
     const terminal = this.terminals.get(terminalId) ?? (await this.start(projectId, terminalId, size))
-    terminal.screen.resize(size)
-    terminal.screen.attached = true
-    return terminal.screen.snapshot()
+    return terminal.screen
   }
 
   /** Shared by attaches at once, since only the first can take the saved state. */
@@ -52,17 +48,13 @@ export class Terminals {
     if (!starting) {
       starting = (async () => {
         const saved = await this.takeSaved(projectId, terminalId)
-        const terminal = new ShellTerminal(
-          projectId,
-          size,
-          saved?.scrollback,
-          (data, seq) => this.options.send({ screenId: terminalId, data, seq }),
-          this.options.binDir,
-        )
+        const terminal = new ShellTerminal(projectId, this.options.screens.create(terminalId, size), saved?.scrollback, this.options.binDir)
         terminal.screen.onRequest = (request) => {
           if (request.type === 'open') this.options.onOpenFile(projectId, terminalId, request.path)
           else this.options.onRunCommand(projectId, terminalId, request.cwd, request.command)
         }
+        // Typing into a terminal whose shell has exited starts a new one.
+        terminal.screen.onStoppedInput = () => terminal.start(this.options.projectPath(projectId))
         terminal.start(saved?.cwd ?? this.options.projectPath(projectId))
         this.terminals.set(terminalId, terminal)
         return terminal
@@ -72,27 +64,10 @@ export class Terminals {
     return starting
   }
 
-  detach(terminalId: string): void {
-    const terminal = this.terminals.get(terminalId)
-    if (terminal) terminal.screen.attached = false
-  }
-
-  /** Typing into a terminal whose shell has exited starts a new one. */
-  write(terminalId: string, data: string): void {
-    const terminal = this.terminals.get(terminalId)
-    if (!terminal) return
-    if (terminal.screen.running) terminal.screen.input(data)
-    else terminal.start(this.options.projectPath(terminal.projectId))
-  }
-
-  resize(terminalId: string, size: ScreenSize): void {
-    this.terminals.get(terminalId)?.screen.resize(size)
-  }
-
   /** Stops the shell and forgets the terminal, as when its tab is closed. */
   async close(projectId: string, terminalId: string): Promise<void> {
     await this.finishStarting((starting) => starting === terminalId)
-    this.terminals.get(terminalId)?.screen.dispose()
+    this.options.screens.dispose(terminalId)
     this.terminals.delete(terminalId)
     await this.takeSaved(projectId, terminalId)
   }
@@ -107,7 +82,7 @@ export class Terminals {
     // Together, since finding a shell's directory runs `lsof` on macOS.
     await Promise.all(closing.map(async ([terminalId, terminal]) => {
       saved[terminalId] = await terminal.save(this.options.projectPath(projectId))
-      terminal.screen.dispose()
+      this.options.screens.dispose(terminalId)
     }))
     await writeJson(this.path(projectId), saved)
   }
@@ -117,7 +92,7 @@ export class Terminals {
     await this.finishStarting((_, starting) => starting === projectId)
     for (const [terminalId, terminal] of this.terminals) {
       if (terminal.projectId !== projectId) continue
-      terminal.screen.dispose()
+      this.options.screens.dispose(terminalId)
       this.terminals.delete(terminalId)
     }
     this.saved.delete(projectId)
@@ -170,16 +145,12 @@ export class Terminals {
 }
 
 class ShellTerminal {
-  readonly screen: PtyScreen
-
   constructor(
     readonly projectId: string,
-    size: ScreenSize,
+    readonly screen: PtyScreen,
     restoredScrollback: string | undefined,
-    onOutput: (data: string, seq: number) => void,
     private readonly binDir: string,
   ) {
-    this.screen = new PtyScreen(size, onOutput)
     if (restoredScrollback) {
       this.screen.write(restoredScrollback)
       this.screen.write(`${notice(`Restored ${new Date().toLocaleString()}`)}\r\n`)

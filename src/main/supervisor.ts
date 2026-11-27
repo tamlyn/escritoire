@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
 import type { ProcessInfo, ProcessSpec, TaskRef } from '../shared/process'
-import type { ScreenOutput, ScreenSize, ScreenSnapshot } from '../shared/screen'
+import type { ScreenSize } from '../shared/screen'
 import { type LogError, type LogLine, ProcessLog } from './process-log'
 import { descendants, httpUrl, type ListeningSocket, listeningSockets, processChildren } from './ports'
-import { notice, PtyScreen } from './screen'
+import { notice, type PtyScreen } from './screen'
+import type { Screens } from './screens'
 import { taskCommand } from './tasks'
 
 const stopGraceMs = 5000
@@ -16,7 +17,7 @@ const defaultSize: ScreenSize = { cols: 120, rows: 30 }
 
 type SupervisorOptions = {
   projectPath: (projectId: string) => string
-  send: (output: ScreenOutput) => void
+  screens: Screens
   onChanged: (processes: ProcessInfo[]) => void
   /** The first delay before scanning for ports. */
   portScanMs?: number
@@ -55,7 +56,7 @@ export class Supervisor {
       supervised = new SupervisedProcess(
         { id, projectId, command, cwd, task, status: 'running', exitCode: null, startedAt: 0, endedAt: null, ports: [] },
         absoluteCwd,
-        (data, seq) => this.options.send({ screenId: id, data, seq }),
+        this.options.screens.create(id, defaultSize),
         () => this.changed(),
         () => this.scanPortsSoon(false),
       )
@@ -89,29 +90,13 @@ export class Supervisor {
   remove(projectId: string, id: string): void {
     const supervised = this.get(projectId, id)
     if (supervised.running) throw new Error('Stop the process before removing it.')
-    supervised.screen.dispose()
+    this.options.screens.dispose(id)
     this.processes.delete(id)
     this.changed()
   }
 
-  attach(projectId: string, id: string, size: ScreenSize): Promise<ScreenSnapshot> {
-    const supervised = this.get(projectId, id)
-    supervised.screen.resize(size)
-    supervised.screen.attached = true
-    return supervised.screen.snapshot()
-  }
-
-  detach(id: string): void {
-    const supervised = this.processes.get(id)
-    if (supervised) supervised.screen.attached = false
-  }
-
-  write(projectId: string, id: string, data: string): void {
-    this.get(projectId, id).screen.input(data)
-  }
-
-  resize(projectId: string, id: string, size: ScreenSize): void {
-    this.get(projectId, id).screen.resize(size)
+  screen(projectId: string, id: string): PtyScreen {
+    return this.get(projectId, id).screen
   }
 
   output(projectId: string, id: string, count: number, pattern?: RegExp): LogLine[] {
@@ -130,7 +115,7 @@ export class Supervisor {
     const closing = [...this.processes.values()].filter((p) => p.info.projectId === projectId)
     await Promise.all(closing.map((p) => p.stop()))
     for (const p of closing) {
-      p.screen.dispose()
+      this.options.screens.dispose(p.info.id)
       this.processes.delete(p.info.id)
     }
     if (closing.length > 0) this.changed()
@@ -234,7 +219,6 @@ function processId(projectId: string, cwd: string, command: string): string {
 }
 
 class SupervisedProcess {
-  readonly screen: PtyScreen
   readonly log = new ProcessLog()
   private pid: number | null = null
   private stopRequested = false
@@ -243,12 +227,10 @@ class SupervisedProcess {
   constructor(
     readonly info: ProcessInfo,
     private readonly absoluteCwd: string,
-    onOutput: (data: string, seq: number) => void,
+    readonly screen: PtyScreen,
     private readonly onChanged: () => void,
     private readonly onActivity: () => void,
-  ) {
-    this.screen = new PtyScreen(defaultSize, onOutput)
-  }
+  ) {}
 
   get running(): boolean {
     return this.screen.running

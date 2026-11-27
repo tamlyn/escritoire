@@ -123,9 +123,6 @@ export type Api = {
 
   /** Starts the terminal's shell if needed and sends its `screenOutput` until detached. */
   attachTerminal(projectId: string, terminalId: string, size: ScreenSize): Promise<ScreenSnapshot>
-  detachTerminal(terminalId: string): Promise<void>
-  writeTerminal(terminalId: string, data: string): Promise<void>
-  resizeTerminal(terminalId: string, size: ScreenSize): Promise<void>
   /** Stops the shell and discards the terminal's saved scrollback. */
   closeTerminal(projectId: string, terminalId: string): Promise<void>
 
@@ -137,10 +134,13 @@ export type Api = {
   restartProcess(projectId: string, processId: string): Promise<void>
   /** Forgets a process that has ended. */
   removeProcess(projectId: string, processId: string): Promise<void>
+  /** Sends the process's `screenOutput` until detached. */
   attachProcess(projectId: string, processId: string, size: ScreenSize): Promise<ScreenSnapshot>
-  detachProcess(processId: string): Promise<void>
-  writeProcess(projectId: string, processId: string, data: string): Promise<void>
-  resizeProcess(projectId: string, processId: string, size: ScreenSize): Promise<void>
+
+  /** For a terminal's or process's screen, by its id. */
+  detachScreen(screenId: string): Promise<void>
+  writeScreen(screenId: string, data: string): Promise<void>
+  resizeScreen(screenId: string, size: ScreenSize): Promise<void>
 
   /** `null` if the project isn't in a git repository. */
   getGitSummary(projectId: string): Promise<GitSummary | null>
@@ -226,9 +226,6 @@ const apiMethodSet: Record<keyof Api, true> = {
   projectFilePath: true,
   searchProject: true,
   attachTerminal: true,
-  detachTerminal: true,
-  writeTerminal: true,
-  resizeTerminal: true,
   closeTerminal: true,
   listProcesses: true,
   startProcess: true,
@@ -236,9 +233,9 @@ const apiMethodSet: Record<keyof Api, true> = {
   restartProcess: true,
   removeProcess: true,
   attachProcess: true,
-  detachProcess: true,
-  writeProcess: true,
-  resizeProcess: true,
+  detachScreen: true,
+  writeScreen: true,
+  resizeScreen: true,
   getGitSummary: true,
   getGitDiff: true,
   getGitHistory: true,

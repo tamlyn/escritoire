@@ -1,10 +1,8 @@
-import type { ProcessInfo } from '../shared/process'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptySessionView, type SessionPointer } from '../shared/agent'
 import type { AppState, Events, Project } from '../shared/api'
-import type { ScreenSize } from '../shared/screen'
 import type { SendEvent } from './api-server'
-import { type Client, Clients, type ScreenHost } from './clients'
+import { type Client, Clients } from './clients'
 
 type Received = { name: keyof Events; payload: unknown }[]
 
@@ -229,118 +227,5 @@ describe('sessions', () => {
     clients.setSessionVisible(desktop.client, pointer, true)
 
     expect(visible.get('s1')).toBe(false)
-  })
-})
-
-describe('screens', () => {
-  let calls: string[]
-  let host: ScreenHost
-  const desktopSize: ScreenSize = { cols: 120, rows: 40 }
-  const phoneSize: ScreenSize = { cols: 40, rows: 20 }
-
-  beforeEach(() => {
-    calls = []
-    host = {
-      attach: async (_projectId, screenId, size) => {
-        calls.push(`attach ${screenId} ${size.cols}`)
-        return { data: '', seq: 0 }
-      },
-      detach: (screenId) => calls.push(`detach ${screenId}`),
-      write: (_projectId, screenId, data) => calls.push(`write ${screenId} ${data}`),
-      resize: (_projectId, screenId, size) => calls.push(`resize ${screenId} ${size.cols}`),
-    }
-  })
-
-  it("keeps the desktop's size when a phone attaches, until the phone types", async () => {
-    const desktop = connect()
-    const phone = connect(false)
-    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
-    await clients.attachScreen(phone.client, host, 'a', 't1', phoneSize)
-
-    clients.writeScreen(phone.client, 't1', 'ls')
-    clients.writeScreen(phone.client, 't1', '\r')
-    clients.writeScreen(desktop.client, 't1', 'pwd')
-
-    expect(calls).toEqual([
-      'attach t1 120',
-      'attach t1 120',
-      'resize t1 40',
-      'write t1 ls',
-      'write t1 \r',
-      'resize t1 120',
-      'write t1 pwd',
-    ])
-  })
-
-  it('sends output only to attached clients, and detaches once none are', async () => {
-    const desktop = connect()
-    const phone = connect(false)
-    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
-    await clients.attachScreen(phone.client, host, 'a', 't1', phoneSize)
-
-    clients.detachScreen(desktop.client, 't1')
-    clients.send('screenOutput', { screenId: 't1', data: 'x', seq: 1 })
-    clients.disconnect(phone.client)
-
-    expect(desktop.received).toEqual([])
-    expect(phone.received.map((r) => r.name)).toEqual(['screenOutput'])
-    expect(calls.at(-1)).toBe('detach t1')
-  })
-
-  it('fits a shared screen back to the client still showing it', async () => {
-    const desktop = connect()
-    const phone = connect(false)
-    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
-    await clients.attachScreen(phone.client, host, 'a', 't1', phoneSize)
-    clients.writeScreen(phone.client, 't1', 'ls')
-
-    clients.disconnect(phone.client)
-
-    expect(calls.slice(-2)).toEqual(['write t1 ls', 'resize t1 120'])
-  })
-
-  it('ignores input from a client not attached to the screen', async () => {
-    const desktop = connect()
-    const phone = connect(false)
-    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
-
-    clients.writeScreen(phone.client, 't1', 'ls')
-    clients.resizeScreen(phone.client, 't1', phoneSize)
-
-    expect(calls).toEqual(['attach t1 120'])
-  })
-
-  it('sends a request to open a file to the client that last typed, else one showing the screen', async () => {
-    const desktop = connect()
-    const phone = connect(false)
-    const request = { projectId: 'a', path: '/a/f.txt' }
-    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
-    await clients.attachScreen(phone.client, host, 'a', 't1', phoneSize)
-    clients.writeScreen(phone.client, 't1', 'escritoire f.txt\r')
-
-    clients.openFileFromScreen('t1', request)
-    expect(phone.received).toEqual([{ name: 'openFile', payload: request }])
-    expect(desktop.received).toEqual([])
-
-    clients.disconnect(phone.client)
-    clients.openFileFromScreen('t1', request)
-    expect(desktop.received).toEqual([{ name: 'openFile', payload: request }])
-
-    clients.detachScreen(desktop.client, 't1')
-    clients.openFileFromScreen('t1', request)
-    expect(desktop.received).toHaveLength(1)
-  })
-
-  it('sends the tab of a process a screen started to the client that last typed', async () => {
-    const desktop = connect()
-    const phone = connect(false)
-    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
-    await clients.attachScreen(phone.client, host, 'a', 't1', phoneSize)
-    clients.writeScreen(desktop.client, 't1', 'escritoire run npm run dev\r')
-    const process = { id: 'x', projectId: 'a', command: 'npm run dev' } as ProcessInfo
-
-    clients.openProcessFromScreen('t1', process)
-    expect(desktop.received).toEqual([{ name: 'openProcess', payload: process }])
-    expect(phone.received).toEqual([])
   })
 })

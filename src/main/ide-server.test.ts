@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { registerSupervisorTools } from './ide-tools'
 import { IdeServer } from './ide-server'
+import { Screens } from './screens'
 import { Supervisor } from './supervisor'
 
 let root: string
@@ -15,7 +16,7 @@ const clients: Client[] = []
 
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-ide-server-')))
-  supervisor = new Supervisor({ projectPath: () => root, send: () => {}, onChanged: () => {} })
+  supervisor = new Supervisor({ projectPath: () => root, screens: new Screens(), onChanged: () => {} })
   server = await IdeServer.start((mcp, projectId) => {
     if (projectId !== 'p' && projectId !== 'q') throw new Error('No such project')
     registerSupervisorTools(mcp, supervisor, projectId)

@@ -7,9 +7,9 @@ import { type ScreenConnection, ScreenView } from './ScreenView'
 export function terminalConnection(projectId: string, terminalId: string): ScreenConnection {
   return {
     attach: (size) => api.attachTerminal(projectId, terminalId, size),
-    detach: () => void api.detachTerminal(terminalId),
-    write: (data) => void api.writeTerminal(terminalId, data),
-    resize: (size) => void api.resizeTerminal(terminalId, size),
+    detach: () => void api.detachScreen(terminalId),
+    write: (data) => void api.writeScreen(terminalId, data),
+    resize: (size) => void api.resizeScreen(terminalId, size),
   }
 }
 
