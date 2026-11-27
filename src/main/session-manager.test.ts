@@ -408,27 +408,6 @@ describe('SessionManager', () => {
     expect((await store.get('p1', 's1'))!.lastSeenAt).toBe(100)
   })
 
-  it('holds a queued message while it is edited, and whatever is sent after it', async () => {
-    const { manager, runs } = await setup()
-    const pointer = await manager.createSession('p1', 'claude')
-    await manager.openSession('p1', pointer)
-    manager.sendMessage(pointer, say('First'))
-    manager.sendMessage(pointer, say('Secnod'))
-    const { view } = await manager.openSession('p1', pointer)
-    const id = view.queued[0]!.id
-
-    manager.setQueuedMessageHeld(pointer, id, true)
-    runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
-    manager.sendMessage(pointer, say('Third'))
-    expect(runs[0]!.sent).toEqual(['First'])
-
-    manager.editQueuedMessage(pointer, id, 'Second')
-    manager.setQueuedMessageHeld(pointer, id, false)
-    expect(runs[0]!.sent).toEqual(['First', 'Second'])
-    runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
-    expect(runs[0]!.sent).toEqual(['First', 'Second', 'Third'])
-  })
-
   it('sends an edited message in a fork of the session, which clients follow', async () => {
     const image = { mediaType: 'image/png', data: 'AA==' }
     const { manager, runs, sent, dataDir } = await setup([
@@ -508,36 +487,40 @@ describe('SessionManager', () => {
     await expect(manager.editMessage(pointer, 'u1', { text: 'Fix it', images: [] })).rejects.toThrow('Stop the agent')
   })
 
-  it('holds a scheduled message until its time, and what is sent meanwhile behind it', async () => {
-    vi.useFakeTimers({ now: 0 })
-    const { manager, runs } = await setup([], Date.now)
-    const pointer = await manager.createSession('p1', 'claude')
+  it("won't edit a message while messages are queued", async () => {
+    const { manager, runs } = await setup([{ kind: 'userMessage', id: 'u1', text: 'Fix the bug' }])
+    const pointer = { agent: 'claude' as const, agentSessionId: 'original' }
     await manager.openSession('p1', pointer)
-    manager.scheduleMessage(pointer, say('continue'), 150_000)
-    manager.sendMessage(pointer, say('And then'))
-    expect(runs).toHaveLength(0)
+    manager.scheduleMessage(pointer, say('continue'), Date.now() + 60_000)
 
-    await vi.advanceTimersByTimeAsync(120_000)
+    await expect(manager.editMessage(pointer, 'u1', { text: 'Fix it', images: [] })).rejects.toThrow('queued messages')
     expect(runs).toHaveLength(0)
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(runs[0]!.sent).toEqual(['continue'])
-    runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
-    expect(runs[0]!.sent).toEqual(['continue', 'And then'])
+    manager.closeSession(pointer)
   })
 
-  it('sends what waited behind a scheduled message once that is cancelled', async () => {
+  it('never starts a run for a scheduled message whose session closed first', async () => {
     vi.useFakeTimers({ now: 0 })
     const { manager, runs } = await setup([], Date.now)
     const pointer = await manager.createSession('p1', 'claude')
     await manager.openSession('p1', pointer)
     manager.scheduleMessage(pointer, say('continue'), 150_000)
-    manager.sendMessage(pointer, say('Now'))
+
+    manager.closeSession(pointer)
+    await vi.advanceTimersByTimeAsync(150_000)
+    expect(runs).toHaveLength(0)
+  })
+
+  it('reports an edit to a queued message that has already gone', async () => {
+    const { manager, runs } = await setup()
+    const pointer = await manager.createSession('p1', 'claude')
+    await manager.openSession('p1', pointer)
+    manager.sendMessage(pointer, say('First'))
+    manager.sendMessage(pointer, say('Second'))
     const { view } = await manager.openSession('p1', pointer)
+    runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
 
-    manager.cancelQueuedMessage(pointer, view.queued[0]!.id)
-    expect(runs[0]!.sent).toEqual(['Now'])
+    expect(() => manager.editQueuedMessage(pointer, view.queued[0]!.id, 'Too late')).toThrow('already sent')
   })
-
   it('starts runs with the chosen settings and changes the running one', async () => {
     const { manager, runs, dataDir } = await setup()
     const pointer = await manager.createSession('p1', 'claude')

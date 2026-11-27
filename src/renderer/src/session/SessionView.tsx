@@ -52,7 +52,7 @@ export function SessionView({ pointer, shown, autoFocus = false, onMoved, onOpen
           items={view.items}
           working={working && view.requests.length === 0}
           queued={view.queued}
-          onEdit={working || view.requests.length > 0 ? undefined : (itemId, input) => api.editMessage(pointer, itemId, input)}
+          onEdit={working || view.requests.length > 0 || view.queued.length > 0 ? undefined : (itemId, input) => api.editMessage(pointer, itemId, input)}
         />
       </FileLinksProvider>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-2.5 compact:pr-2 compact:pl-4 compact:pb-[max(0.25rem,env(safe-area-inset-bottom))]">

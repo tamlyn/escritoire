@@ -6,7 +6,6 @@ import {
   emptySessionView,
   type OpenedSession,
   type PastSession,
-  type QueuedMessage,
   type RequestResponse,
   type SessionPointer,
   type SessionSettings,
@@ -21,6 +20,7 @@ import { effortToPin } from '../shared/session-settings'
 import type { AgentAdapter, AgentRun } from './agents/types'
 import { handoffPrompt } from './handoff'
 import type { IdeServerConnection } from './ide-server'
+import { type QueueClock, SessionQueue, systemClock } from './session-queue'
 import type { SessionRecord, SessionStore } from './session-store'
 import { SettingDefaults } from './setting-defaults'
 import { Work } from './work'
@@ -44,10 +44,8 @@ type Session = {
   run?: AgentRun
   /** Whether a client whose user is present shows it. */
   visible: boolean
-  /** Until the first queued message's time comes. */
-  waiting?: ReturnType<typeof setTimeout>
-  /** The current turn's tool calls still running, not counting subagents'. */
-  runningTools: Set<string>
+  /** Goes with the session when a reset moves it. */
+  queue: SessionQueue
 }
 
 export type SessionManagerDeps = {
@@ -63,6 +61,8 @@ export type SessionManagerDeps = {
   send: <K extends keyof Events>(name: K, payload: Events[K]) => void
   onSummariesChanged?: (summaries: SessionSummary[]) => void
   now?: () => number
+  /** Times queued messages; defaults to real timers on `now`. */
+  clock?: QueueClock
 }
 
 const titleLength = 60
@@ -75,8 +75,6 @@ export class SessionManager {
   private readonly sessions = new Map<string, Session>()
   /** By agent session id. Replaced by the session once it loads. */
   private readonly unloaded = new Map<string, UnloadedSession>()
-  /** Queued messages a client is editing, which wait until it finishes. */
-  private readonly heldMessages = new Set<string>()
   /**
    * Where each reset conversation continues, so a client that missed the reset
    * (its tab wasn't mounted, or it wasn't connected) still follows it.
@@ -94,10 +92,12 @@ export class SessionManager {
   private readonly choices = new Map<AgentKind, Promise<SettingChoices>>()
   private closed = false
   private readonly now: () => number
+  private readonly clock: QueueClock
   private readonly defaults: SettingDefaults
 
   constructor(private readonly deps: SessionManagerDeps) {
     this.now = deps.now ?? Date.now
+    this.clock = deps.clock ?? systemClock(this.now)
     this.defaults = deps.defaults ?? SettingDefaults.inMemory()
   }
 
@@ -217,26 +217,20 @@ export class SessionManager {
 
   /**
    * Sends the message, or during a turn queues it until it can go (see
-   * `sendQueued`). Queued here rather than by the agent, so the user can see,
-   * edit and cancel it.
+   * `SessionQueue`). Queued here rather than by the agent, so the user can
+   * see, edit and cancel it.
    */
   sendMessage(pointer: SessionPointer, input: UserInput): void {
     const session = this.get(pointer)
     session.record.draft = ''
     this.save(session)
-    // A message left in the queue is being edited, and this one goes after it.
-    if (session.view.status === 'working' || session.view.queued.length > 0) {
-      this.setQueue(session, [...session.view.queued, { ...input, id: randomUUID() }])
-      this.sendQueued(session)
-    } else {
-      this.dispatch(session, input)
-    }
+    session.queue.send(input)
   }
 
   /** Warms the existing prompt prefix without clearing the user's draft. */
   async rewarm(pointer: SessionPointer): Promise<void> {
     const session = this.get(pointer)
-    if (session.view.status === 'working' || session.view.requests.length || session.view.queued.length) {
+    if (session.view.status === 'working' || session.view.requests.length || session.queue.messages.length) {
       throw new Error('Finish the current turn and queued messages before rewarming.')
     }
     await this.ensureRun(session).rewarm()
@@ -244,9 +238,7 @@ export class SessionManager {
 
   /** Queues the message to go no sooner than `sendAt`, as when continuing once a usage limit resets. */
   scheduleMessage(pointer: SessionPointer, input: UserInput, sendAt: number): void {
-    const session = this.get(pointer)
-    this.setQueue(session, [...session.view.queued, { ...input, id: randomUUID(), sendAt }])
-    this.sendQueued(session)
+    this.get(pointer).queue.schedule(input, sendAt)
   }
 
   /**
@@ -257,6 +249,8 @@ export class SessionManager {
   async editMessage(pointer: SessionPointer, itemId: string, input: UserInput): Promise<void> {
     const session = this.get(pointer)
     if (session.view.status === 'working') throw new Error('Stop the agent before editing a message.')
+    // The fork starts from this message, so anything queued behind the turn would be lost.
+    if (session.queue.messages.length) throw new Error('Send or cancel the queued messages before editing a message.')
     const item = session.view.items.find((candidate) => candidate.id === itemId)
     if (item?.kind !== 'userMessage') throw new Error('Only your own messages can be edited.')
     const { projectId, record } = session
@@ -284,7 +278,7 @@ export class SessionManager {
   async continueInNewSession(pointer: SessionPointer): Promise<void> {
     const session = this.get(pointer)
     const { view, projectId, record } = session
-    if (view.status === 'working' || view.requests.length || view.queued.length) {
+    if (view.status === 'working' || view.requests.length || session.queue.messages.length) {
       throw new Error('Finish the current turn and queued messages before continuing in a new session.')
     }
     const draft = handoffPrompt(pointer, view.items) + record.draft
@@ -314,57 +308,17 @@ export class SessionManager {
   }
 
   editQueuedMessage(pointer: SessionPointer, id: string, text: string): void {
-    const session = this.get(pointer)
-    this.setQueue(session, session.view.queued.map((message) => (message.id === id ? { ...message, text } : message)))
+    // The hold that protects an edit can reach main after the message went.
+    if (!this.current(pointer).queue.edit(id, text)) throw new Error('That message was already sent, so the edit was lost.')
   }
 
   cancelQueuedMessage(pointer: SessionPointer, id: string): void {
-    const session = this.get(pointer)
-    this.setQueue(session, session.view.queued.filter((message) => message.id !== id))
-    // Messages sent while it waited for its time were queued behind it.
-    this.sendQueued(session)
+    this.current(pointer).queue.cancel(id)
   }
 
   /** Keeps a message from being sent while a client edits it, so the edit can't arrive too late. */
   setQueuedMessageHeld(pointer: SessionPointer, id: string, held: boolean): void {
-    if (held) {
-      this.heldMessages.add(id)
-      return
-    }
-    this.heldMessages.delete(id)
-    const session = this.following(pointer)
-    if (session) this.sendQueued(session)
-  }
-
-  private setQueue(session: Session, queued: QueuedMessage[]): void {
-    this.apply(session, { type: 'queueChanged', queued })
-  }
-
-  /**
-   * Sends what's next in the queue if it can go. Once the turn ends (whatever
-   * ended it, including an interruption or a failure) the next message goes as
-   * a turn of its own. An agent that takes messages mid-turn is given every
-   * message that's ready while one of its tools runs, to add to the turn when
-   * the tool finishes, as Claude Code's CLI does. The rest wait for the turn to end.
-   */
-  private sendQueued(session: Session): void {
-    const midTurn = session.view.status === 'working'
-    if (midTurn && !(session.run?.takesMessagesMidTurn && session.runningTools.size > 0)) return
-    do {
-      const [next, ...rest] = session.view.queued
-      if (!next || this.heldMessages.has(next.id)) return
-      const wait = (next.sendAt ?? 0) - this.now()
-      if (wait > 0) {
-        // Checked at least each minute, since a timer stands still while the computer sleeps.
-        clearTimeout(session.waiting)
-        session.waiting = setTimeout(() => {
-          if (this.sessions.get(session.pointer.agentSessionId) === session) this.sendQueued(session)
-        }, Math.min(wait, 60_000))
-        return
-      }
-      this.setQueue(session, rest)
-      this.dispatch(session, { text: next.text, images: next.images })
-    } while (midTurn)
+    this.following(pointer)?.queue.setHeld(id, held)
   }
 
   private dispatch(session: Session, input: UserInput): void {
@@ -497,7 +451,7 @@ export class SessionManager {
 
   private stop(session: Session): void {
     const { pointer } = session
-    clearTimeout(session.waiting)
+    session.queue.dispose()
     session.run?.close()
     this.adapter(pointer.agent).closeSession?.(pointer.agentSessionId)
     this.sessions.delete(pointer.agentSessionId)
@@ -563,16 +517,10 @@ export class SessionManager {
       }
       // A failed run has ended itself; the next message starts a new one.
       if (event.status === 'errored') session.run = undefined
-      // An interrupted turn leaves its tools without results.
-      if (event.status !== 'working') session.runningTools.clear()
     }
     if (event.type === 'itemUpserted' && event.item.kind === 'toolCall' && !event.item.parentId) {
-      if (event.item.status === 'running' && session.view.status === 'working') {
-        session.runningTools.add(event.item.id)
-        this.sendQueued(session)
-      } else {
-        session.runningTools.delete(event.item.id)
-      }
+      if (event.item.status === 'running') session.queue.toolStarted(event.item.id)
+      else session.queue.toolFinished(event.item.id)
     }
     // The agent can change mode itself, such as leaving plan mode, and the next
     // run should continue in it. Models are reported resolved, so stay as chosen.
@@ -593,7 +541,7 @@ export class SessionManager {
       this.save(session)
     }
     if (event.type !== 'itemUpserted' && event.type !== 'textAppended') this.broadcastSummaries()
-    if (event.type === 'statusChanged' && event.status !== 'working') this.sendQueued(session)
+    if (event.type === 'statusChanged') session.queue.statusChanged()
   }
 
   /**
@@ -669,7 +617,13 @@ export class SessionManager {
       seq: 0,
       hadHistory: view.items.some((item) => item.kind !== 'notice'),
       visible: false,
-      runningTools: new Set(),
+      queue: new SessionQueue({
+        clock: this.clock,
+        working: () => session.view.status === 'working',
+        takesMessagesMidTurn: () => session.run?.takesMessagesMidTurn ?? false,
+        deliver: (input) => this.dispatch(session, input),
+        changed: (queued) => this.apply(session, { type: 'queueChanged', queued }),
+      }),
     }
     signal.throwIfAborted()
     this.sessions.set(pointer.agentSessionId, session)
@@ -691,6 +645,13 @@ export class SessionManager {
 
   private get(pointer: SessionPointer): Session {
     const session = this.sessions.get(pointer.agentSessionId)
+    if (!session) throw new Error(`Session not open: ${pointer.agentSessionId}`)
+    return session
+  }
+
+  /** As `following`, for a session the client must still have open. */
+  private current(pointer: SessionPointer): Session {
+    const session = this.following(pointer)
     if (!session) throw new Error(`Session not open: ${pointer.agentSessionId}`)
     return session
   }
