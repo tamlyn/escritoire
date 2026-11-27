@@ -24,6 +24,10 @@ function Command({
         "flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",
         className
       )}
+      // cmdk highlights an item on any pointer move, which includes a finger scrolling the list.
+      onPointerMoveCapture={(event) => {
+        if (event.pointerType === "touch") event.stopPropagation()
+      }}
       {...props}
     />
   )

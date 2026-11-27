@@ -382,7 +382,7 @@ function ItemView({
           {!streaming && item.text && (
             <CopyButton
               text={item.text}
-              className="bg-background absolute top-0 right-0 z-10 grid place-items-center pointer-events-none opacity-0 group-hover/response:pointer-events-auto group-hover/response:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:size-9 pointer-coarse:opacity-100 compact:pointer-events-auto compact:size-9 compact:opacity-100"
+              className="bg-background absolute top-0 right-0 z-10 grid place-items-center pointer-events-none opacity-0 group-hover/response:pointer-events-auto group-hover/response:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:self-end pointer-coarse:size-9 pointer-coarse:opacity-100 compact:pointer-events-auto compact:static compact:self-end compact:size-9 compact:opacity-100"
             />
           )}
         </Message>
@@ -447,7 +447,7 @@ export function ToolBody({ view, failed = false }: { view: ToolView; failed?: bo
     case 'command':
       return (
         <>
-          <CodeBlock className={toolCodeClassName} code={view.command} language="bash" />
+          <CodeBlock className={cn(toolCodeClassName, '[&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere')} code={view.command} language="bash" />
           <ToolOutput output={view.output} isError={failed} />
         </>
       )

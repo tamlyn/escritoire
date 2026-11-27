@@ -350,6 +350,21 @@ test('copies the exact Markdown from an agent response', () =>
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(markdown)
   }))
 
+test('wraps a long command in an expanded tool call but keeps its summary to one line', () =>
+  withSession(async ({ page, agent }) => {
+    const command = `echo ${'long-argument-'.repeat(30)}\necho second`
+    agent.script({ wrap: { items: [{ type: 'commandExecution', command, aggregatedOutput: '' }] } })
+    await send(page, 'wrap')
+    await page.getByRole('button', { name: /ran 1 command/i }).click()
+    const summary = page.getByRole('button', { name: /echo long-argument/ })
+    expect((await summary.boundingBox())!.height).toBeLessThan(30)
+    await summary.click()
+    const code = page.locator('pre', { hasText: 'echo second' })
+    await expect(code).toBeVisible()
+    expect(await code.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+    expect((await code.boundingBox())!.height).toBeGreaterThan(60)
+  }))
+
 test('shows agent tables without an outer border or table actions', () =>
   withSession(async ({ page, agent }) => {
     await page.setViewportSize({ width: 600, height: 450 })

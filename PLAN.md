@@ -52,12 +52,9 @@ Unscheduled ideas and investigations. Each starts from a concrete workflow or ob
 - [36. Consider Docker Compose in the supervisor](docs/plans/36-compose.md)
 
 ### Mobile
-- copy icon on mobile obscures agent text - hold to copy?
-- on mobile, touching an item in the project picker focuses it, even when scrolling
 - editing markdown files is very laggy, even after
 - show open file tabs?
 
-- wrap long bash lines in tool calls?
 - add auto compaction on cache expiry?
 
 ## Non-functional requirements

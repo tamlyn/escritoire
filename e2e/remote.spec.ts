@@ -107,7 +107,15 @@ test('a phone drives a session from its own layout', async () => {
   await expect(phone.locator('[data-workspace]')).toHaveCount(0)
 
   await phone.getByRole('banner').getByRole('button', { name: 'beta' }).click()
-  await phone.getByRole('option', { name: 'alpha', exact: true }).click()
+  // A finger scrolling the list moves the pointer over rows without highlighting them; a mouse does.
+  const alpha = phone.getByRole('option', { name: 'alpha', exact: true })
+  const pointerMove = (pointerType: string) =>
+    alpha.dispatchEvent('pointermove', { pointerType, bubbles: true })
+  await pointerMove('touch')
+  await expect(alpha).toHaveAttribute('aria-selected', 'false')
+  await pointerMove('mouse')
+  await expect(alpha).toHaveAttribute('aria-selected', 'true')
+  await alpha.click()
   await expect(phone.getByRole('banner')).toContainText('alpha')
 
   await phone.getByRole('button', { name: 'New Codex session' }).click()
@@ -120,6 +128,10 @@ test('a phone drives a session from its own layout', async () => {
   await expect(phone.getByText('Reply to: code')).toBeVisible()
   const copy = phone.locator('.is-assistant').getByRole('button', { name: 'Copy as Markdown', exact: true })
   await expect(copy).toHaveCSS('opacity', '1')
+  // It takes its own space beneath the response, rather than covering its text.
+  const copyBox = (await copy.boundingBox())!
+  const textBox = (await phone.locator('.is-assistant').getByText('Reply to: code').boundingBox())!
+  expect(copyBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height)
   await copy.tap()
   await expect(phone.locator('.is-assistant').getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
 
