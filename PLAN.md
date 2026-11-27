@@ -1,84 +1,71 @@
-# Escritoire: todo list
+# Escritoire work plan
 
-What is still to build. [HISTORY.md](HISTORY.md) holds what's already built.
+The sequence covers everyday session and editor work before changes that affect several clients. Numbers give a suggested order. Independent tasks can move forward whenever the relevant area is being worked on.
 
-This document captures direction, not an exhaustive specification. Build iteratively and resolve edge cases as they arise. Discuss substantial architecture choices before committing; routine implementation details can be worked out along the way. When a feature is built, move its requirements to HISTORY.md.
+Each link opens a task brief with its scope and a way to check the outcome. Investigations can finish with a documented finding. Discuss substantial architecture choices before implementation. When a feature ships, move its requirements to [HISTORY.md](HISTORY.md) and update this index.
 
-## From use
+## Files and editor
 
-Noticed using Escritoire day to day (November 2026).
+- [12. Follow links directly and inspect line changes](docs/plans/12-editor-links-diffs.md)
+- [13. Inspect a full SQL result value](docs/plans/13-sql-values.md)
 
-### Global
+## Terminals, processes and Git
 
-- **Several windows**, each showing one project. Per-client state already makes each window just another client. This amends decision 7 (one project in view per window rather than per app), which HISTORY.md should say when built.
-- Git graph view can get very wide - need a better layout algorithm.
-- Unicode in terminal?
-- Container tab type?
-- Tell agent not to use process manager for tests and lint runs, unless in watch mode
+- [14. Start and control supervised commands](docs/plans/14-process-workflow.md)
+- [15. Open a file in Escritoire from the terminal](docs/plans/15-terminal-open-file.md)
+- [16. Investigate Unicode in the terminal](docs/plans/16-terminal-unicode.md)
+- [17. Reduce the width of the Git history graph](docs/plans/17-git-graph.md)
 
-### Sessions
-- Lissajou - seems to repeat, maybe use irrational ratio, or have the ration vary over time? Does the 3 particle animation ever repeat?
+## Transcript animation
 
-### Open and dialogs
-- Auto-complete project names from any sibling of an existing project
-- CLI command to open file from terminal
+- [18. Investigate repetition in the working animation](docs/plans/18-working-animation.md)
 
-### Editor
-- Don't ask for confirmation to open links
-- Show line diff when hovering gutter a-la-IntelliJ
-- DB results - how to see untruncated content?
+## Architecture and project windows
 
-### Process manager
-- Terminal shortcut to start command in process manager
-- Stop/Start/Restart buttons on process list
+The architecture review rated queue ownership (19) as a strong recommendation. Revisit 19 when queued delivery changes. The shared snapshot handover (20) is worth exploring when working on reconnection. Task 23 establishes the shared project state used by 24.
 
-## Architecture
+- [19. Give each session one owner for queued delivery](docs/plans/19-queue-ownership.md)
+- [20. Share the handover from snapshots to live events](docs/plans/20-snapshot-handover.md)
+- [21. Move domain rules out of createApi](docs/plans/21-create-api.md)
+- [22. Unify the cache for agent probes](docs/plans/22-agent-probes.md)
+- [23. Give main ownership of open sessions and terminals](docs/plans/23-open-project-items.md)
+- [24. Support several windows with one project per window](docs/plans/24-project-windows.md)
 
-From an architecture review (November 2026): places where one concept is spread across several modules, or where rules live where no unit test reaches them.
+## Remote access
 
-- **Main owns what's open in a project.** The desktop treats "open" as having a tab, and main parses the layout to find them (`ProjectStore.sessionTabs`); the phone treats it as loaded in main, reads the desktop layout for terminals and keeps its own localStorage list. Main would keep each project's open sessions and terminals as data that layouts and phone views reference, with opening and closing as API calls. Touches the rule that the layout belongs to the renderer; the phone still never writes it.
-- **Rules out of `createApi`.** Saving a SQL connection's password to `~/.pgpass`, moving SQL connections on rename, telling other clients about a write, and the git fallback for listing files sit in `createApi`, which imports Electron, so only e2e tests reach them. Move each into the module that owns it and `createApi` into an Electron-free file.
-- **One cache for agent probes.** Setting choices, commands and past sessions are cached at four levels with different keys and lifetimes (the renderer's ignores the project). SessionManager would own them all under one stale-while-refresh policy.
+Deferred until there is a concrete need. Remote access is for the personal machine over Tailscale. Pairing, revocation, serving the browser client, snapshot reconnection, the phone layout and Web Push are already built. The headless host follows remote sessions between computers.
 
-## Features
+- [25. Support non-image attachments or project uploads](docs/plans/25-remote-uploads.md)
+- [26. Expose Git or processes on the phone when needed](docs/plans/26-phone-tools.md)
+- [27. View another computer's hosted project](docs/plans/27-remote-host.md)
+- [28. Run a remote host without a window](docs/plans/28-headless.md)
 
-### Remote access
+## Updating without losing work
 
-Use Escritoire from a phone, and later from another computer, over the user's Tailscale network. The phone is for keeping agents moving away from the desk: seeing what needs attention, reading sessions, answering questions and permission requests, and sending messages. Tailscale isn't allowed on the work machine, so this is for the personal machine only.
+Deferred. Decide how installation works before implementing the idle restart in decision 13. Consider preserving live shells only if restoring their directory and scrollback proves insufficient.
 
-Pairing, revocation, serving the renderer to a browser, reconnecting by snapshot, the phone layout, and Web Push are built (see Remote access in HISTORY.md).
+- [29. Decide how running installations notice an update](docs/plans/29-update-detection.md)
+- [30. Restart for an update without losing an agent turn](docs/plans/30-update-restart.md)
+- [31. Keep shells alive across an update if needed](docs/plans/31-surviving-ptys.md)
 
-- **Attachments other than images**, or uploads into the project, get an HTTP upload on the same listener only when needed.
-- **Git and processes on the phone** come only when missed.
-- **Remote sessions between computers come later.** The same transport lets Escritoire on one computer view a project hosted by Escritoire on another, so agents keep running while a laptop sleeps. Paths, processes, terminals and agents then belong to the host, not the viewing machine. Running main headless (without a window) belongs to that later slice.
+## Other work if use shows a need
 
-## Later, if use shows a need
+Unscheduled ideas and investigations. Each starts from a concrete workflow or observed resource cost.
 
-Nice to have, not scheduled.
+- [32. Share project-scoped editor context with agents](docs/plans/32-agent-context.md)
+- [33. Release idle finished sessions](docs/plans/33-session-reaping.md)
+- [34. Investigate reliable idle terminal detection](docs/plans/34-terminal-reaping.md)
+- [35. Explore the need for a container tab](docs/plans/35-container-tab.md)
+- [36. Consider Docker Compose in the supervisor](docs/plans/36-compose.md)
 
-### Updating without losing work
+### Mobile
+- copy icon on mobile obscures agent text - hold to copy?
+- on mobile, touching an item in the project picker focuses it, even when scrolling
+- editing markdown files is very laggy, even after
+- show open file tabs?
 
-Installing a new version must not cost the user an agent's turn. See decision 13.
-
-- Nothing yet tells the running app an update exists: the mac build is a bare app directory and Linux a tarball, with no updater. Decide how an update is installed and noticed first. With `asar` off, overwriting the app's files while it runs may break modules it loads later.
-- When an update is ready, say so, and restart once no session is mid-turn or waiting for input. Sessions resume from their transcripts when next sent a message, as after any restart. A permission request left overnight would block that indefinitely, so the user can also restart at once.
-- Start again the supervised processes that were running before the restart. This restores what was running rather than configuring restarts per process, so it doesn't contradict the non-goal below. Restarting still interrupts one-off processes mid-run, such as a migration, and running SQL queries.
-- Shells restart with their scrollback and directory, as now. Keeping them alive across a restart needs a long-lived process holding the ptys (VS Code's pty host); build it only if losing shells proves painful.
-
-### IDE context for agents
-
-Rarely needed: the user @-mentions files instead.
-
-- The active file and selection, scoped to the agent session's project even while the user views another: that project's last active file editor tab and its selection, from the most recently active client.
-- Agents show the user a diff only when asked to, never unprompted.
-- The same for Claude and Codex.
-
-### Other
-
-- **Automatic session reaping.** Only reap finished sessions, never working sessions or sessions waiting for input. Preserve history, read state and unsent drafts. Choose a timeout through use rather than promising token-cost equivalence.
-- **Automatic terminal reaping.** Requires reliable idle detection on both platforms; leave a terminal running when uncertain. A foreground process name alone is insufficient.
-- **Docker Compose services** in the supervisor. Not needed now; don't design them out.
-- **Headless mode** for a server without a display, used only through remote access. A `--headless` flag that creates no window and doesn't quit for lack of one, turns remote access on, prints a pairing code at startup (enabling and pairing are otherwise desktop-only), and treats the desktop as never present so attention goes to push. Electron still needs a display on Linux: try `--ozone-platform=headless`, else Xvfb. Running main as plain Node is the further step; the Electron-specific parts are the window, `presence.ts`, `desktop-attention.ts`, `shell.trashItem` and `app.getPath`. Until then, run under `xvfb-run` and pair once through the hidden window.
+- wrap long bash lines in tool calls?
+- add auto compaction on cache expiry?
 
 ## Non-functional requirements
 
