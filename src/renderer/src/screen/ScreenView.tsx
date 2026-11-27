@@ -1,5 +1,6 @@
 import '@xterm/xterm/css/xterm.css'
 import { FitAddon } from '@xterm/addon-fit'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { type ITheme, Terminal } from '@xterm/xterm'
 import { type RefObject, useEffect, useRef } from 'react'
 import type { ScreenOutput, ScreenSize, ScreenSnapshot } from '../../../shared/screen'
@@ -62,6 +63,7 @@ export function ScreenView({ screenId, connection, autoFocus = false, terminalRe
       lineHeight: lineHeightFor(container, fontFamily),
       cursorBlink: true,
       scrollback: 5000,
+      allowProposedApi: true,
       theme: themeFrom(container),
     })
     // The app's shortcuts are Ctrl ones on Linux, and plain Ctrl+W, Ctrl+B and the
@@ -69,6 +71,9 @@ export function ScreenView({ screenId, connection, autoFocus = false, terminalRe
     terminal.attachCustomKeyEventHandler((event) => !(isCommandKey(event) && (isMac || event.shiftKey)))
     const fitAddon = new FitAddon()
     terminal.loadAddon(fitAddon)
+    // Matches the version of main's screen, which the snapshot was laid out with.
+    terminal.loadAddon(new Unicode11Addon())
+    terminal.unicode.activeVersion = '11'
     terminal.open(container)
     // A hidden tab has no size to fit to; it fits when shown.
     const fit = () => {

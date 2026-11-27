@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import { SerializeAddon } from '@xterm/addon-serialize'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
 // CommonJS without detectable named exports.
 import xtermHeadless from '@xterm/headless'
 import { type IPty, spawn } from 'node-pty'
@@ -39,6 +40,10 @@ export class PtyScreen {
   ) {
     this.terminal = new Terminal({ ...size, scrollback: scrollbackLines, allowProposedApi: true })
     this.terminal.loadAddon(this.serializer)
+    // xterm's default widths predate emoji being wide, so the cursor drifts from
+    // where shells put it. The renderer must use the same version as this screen.
+    this.terminal.loadAddon(new Unicode11Addon())
+    this.terminal.unicode.activeVersion = '11'
     // Asks for nothing but a file to be opened, so any program may print it.
     this.terminal.parser.registerOscHandler(openFileOsc, (path) => {
       // `escritoire ./a.txt` arrives as `<cwd>/./a.txt`, which wouldn't match the tree's path.

@@ -19,6 +19,16 @@ export async function loadShellEnv(): Promise<void> {
   } catch (error) {
     console.error('Could not read the login shell environment:', error)
   }
+  defaultUtf8Locale(process.env)
+}
+
+// Launchd gives a Finder launch no locale, and macOS profiles don't set one (Terminal
+// does itself). Without it bash and zsh mangle typed non-ASCII text and tools print
+// `?`. Only the character encoding is set, so dates and numbers keep their defaults.
+export function defaultUtf8Locale(env: NodeJS.ProcessEnv): void {
+  if (process.platform === 'win32') return
+  if (env.LC_ALL || env.LC_CTYPE || env.LANG) return
+  env.LC_CTYPE = process.platform === 'darwin' ? 'UTF-8' : 'C.UTF-8'
 }
 
 // Set for a Claude Code or Codex session and the processes it runs, so they're

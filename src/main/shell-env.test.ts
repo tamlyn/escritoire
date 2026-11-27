@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { removeLauncherEnv, resolveShellEnv } from './shell-env'
+import { defaultUtf8Locale, removeLauncherEnv, resolveShellEnv } from './shell-env'
 
 test("drops the variables of an agent session the app was launched from, but not the user's", () => {
   const env = {
@@ -60,4 +60,16 @@ test('reads variables set by the login profile, past anything it prints', async 
 
 test('rejects when the shell does not run the command', async () => {
   await expect(resolveShellEnv('/usr/bin/false', process.execPath, {})).rejects.toThrow('exited with 1')
+})
+
+test('gives an environment with no locale a UTF-8 one, and leaves any set locale alone', () => {
+  const none: NodeJS.ProcessEnv = { PATH: '/usr/bin' }
+  defaultUtf8Locale(none)
+  expect(none.LC_CTYPE).toMatch(/UTF-8$/)
+  expect(none.LANG).toBeUndefined()
+  for (const set of [{ LANG: 'fr_FR.ISO-8859-1' }, { LC_ALL: 'C' }, { LC_CTYPE: 'en_GB.UTF-8' }]) {
+    const env: NodeJS.ProcessEnv = { ...set }
+    defaultUtf8Locale(env)
+    expect(env).toEqual(set)
+  }
 })
