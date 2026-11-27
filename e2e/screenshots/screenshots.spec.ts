@@ -179,7 +179,7 @@ test('processes', () =>
     await expect(page.locator('.xterm-rows:visible')).toContainText('/api/tides?harbour=oban')
     // Shows the dev server's port once it's found.
     const processes = page.getByRole('region', { name: 'Processes' })
-    await expect(processes.getByRole('button', { name: 'npm run dev' }).locator('..')).toContainText(/\d{4}/)
+    await expect(processes.getByRole('button', { name: /^(Running )?npm run dev$/ }).locator('..')).toContainText(/\d{4}/)
 
     await startSession(page)
     await sendAndWait(page, prompts.devServer)

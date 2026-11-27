@@ -23,6 +23,14 @@ if [ -z "$ESCRITOIRE_TERMINAL_TOKEN" ]; then
   exit 1
 fi
 
+# Control characters can't be carried in an escape sequence. Checked before
+# quoting, since command substitution would silently drop trailing newlines.
+for arg in "$PWD" "$@"; do
+  case $arg in
+    *[[:cntrl:]]*) echo "escritoire: the arguments and directory can't contain newlines or control characters." >&2; exit 1 ;;
+  esac
+done
+
 if [ "$1" = run ]; then
   shift
   [ $# -ge 1 ] || usage
@@ -31,10 +39,6 @@ if [ "$1" = run ]; then
     command="$command $(quote "$arg")"
   done
   command=${command# }
-  # Control characters can't be carried in an escape sequence.
-  case $command in
-    *[[:cntrl:]]*) echo "escritoire: the command can't contain newlines or control characters." >&2; exit 1 ;;
-  esac
   cwd=$(printf %s "$PWD" | sed 's/%/%25/g; s/;/%3B/g')
   printf '\033]@OSC@;%s;run;%s;%s\033\\' "$ESCRITOIRE_TERMINAL_TOKEN" "$cwd" "$command"
   exit 0
