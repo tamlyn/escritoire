@@ -10,6 +10,7 @@ let root: string
 let output: ScreenOutput[]
 let terminals: Terminals
 let opened: { projectId: string; terminalId: string; path: string }[]
+let run: { projectId: string; terminalId: string; cwd: string; command: string }[]
 const size = { cols: 80, rows: 24 }
 
 beforeEach(async () => {
@@ -18,6 +19,7 @@ beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-terminals-')))
   output = []
   opened = []
+  run = []
   terminals = await newTerminals()
 })
 
@@ -35,6 +37,7 @@ async function newTerminals() {
     send: (o) => output.push(o),
     binDir: await installCli(dataDir),
     onOpenFile: (projectId, terminalId, path) => opened.push({ projectId, terminalId, path }),
+    onRunCommand: (projectId, terminalId, cwd, command) => run.push({ projectId, terminalId, cwd, command }),
   })
 }
 
@@ -131,8 +134,57 @@ test('the escritoire command asks for a file to be opened, resolved from the she
   terminals.write('t', 'mkdir "sub dir" && cd "sub dir" && escritoire "a file.txt" && escritoire /abs/b.txt && escritoire; echo "status $?"\r')
   await vi.waitFor(() => expect(received()).toContain('status 1'))
   expect(received()).toContain('Usage: escritoire <file>')
+  expect(received()).toContain('escritoire run <command>')
   expect(opened).toEqual([
     { projectId: 'p', terminalId: 't', path: join(root, 'sub dir', 'a file.txt') },
     { projectId: 'p', terminalId: 't', path: '/abs/b.txt' },
   ])
+})
+
+test('escritoire run sends the command as typed, quoted, from the shell\'s directory', async () => {
+  await terminals.attach('p', 't', size)
+  terminals.write(
+    't',
+    `mkdir "a;b %c" && cd "a;b %c" && escritoire run node -e 'console.log("hi there", it'"'"'s)' "" plain; escritoire run; echo "status $?"\r`,
+  )
+  await vi.waitFor(() => expect(received()).toContain('status 1'))
+  expect(run).toEqual([
+    {
+      projectId: 'p',
+      terminalId: 't',
+      cwd: join(root, 'a;b %c'),
+      command: `node -e 'console.log("hi there", it'\\''s)' '' plain`,
+    },
+  ])
+})
+
+test('escritoire run refuses a command with a newline', async () => {
+  await terminals.attach('p', 't', size)
+  terminals.write('t', `escritoire run echo 'a\nb'; echo "status $?"\r`)
+  await vi.waitFor(() => expect(received()).toContain('status 1'))
+  expect(run).toEqual([])
+})
+
+test('a request printed rather than sent by the shell\'s own program is ignored', async () => {
+  await terminals.attach('p', 't', size)
+  terminals.write('t', `printf '\\033]5379;wrong;open;/etc/passwd\\033\\\\\\033]5379;;run;/;rm -rf x\\033\\\\'; echo "status $?"\r`)
+  await vi.waitFor(() => expect(received()).toContain('status 0'))
+  expect(opened).toEqual([])
+  expect(run).toEqual([])
+})
+
+test('a new shell has a new token, so the old one is ignored', async () => {
+  await terminals.attach('p', 't', size)
+  terminals.write('t', 'echo "token=$ESCRITOIRE_TERMINAL_TOKEN"\r')
+  await vi.waitFor(() => expect(received()).toMatch(/\r\ntoken=[0-9a-f]{32}/))
+  const first = received().match(/\r\ntoken=([0-9a-f]{32})/)![1]!
+  terminals.write('t', 'exit\r')
+  await vi.waitFor(() => expect(received()).toContain('Shell exited'))
+  terminals.write('t', 'x')
+  terminals.write('t', `\recho "second=$ESCRITOIRE_TERMINAL_TOKEN"\r`)
+  await vi.waitFor(() => expect(received()).toMatch(/\r\nsecond=[0-9a-f]{32}/))
+  expect(received()).not.toContain(`second=${first}`)
+  terminals.write('t', `printf '\\033]5379;${first};open;/old\\033\\\\'; echo "status $?"\r`)
+  await vi.waitFor(() => expect(received()).toContain('status 0'))
+  expect(opened).toEqual([])
 })

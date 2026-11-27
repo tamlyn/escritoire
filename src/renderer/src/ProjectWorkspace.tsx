@@ -19,6 +19,7 @@ import {
 } from 'react-resizable-panels'
 import type { SessionTarget } from '../../shared/agent'
 import type { Project } from '../../shared/api'
+import type { ProcessInfo } from '../../shared/process'
 import { api } from './api'
 import { FileTree } from './FileTree'
 import { dropFileTab, fileTabPlacement, treeFileDragType } from './file-tab-drop'
@@ -58,7 +59,7 @@ const emptyModel: WorkspaceModelInput<TabData> = {
 }
 
 /** What the rest of the window can do in the active project's tabs. */
-export type ProjectWorkspaceHandle = { openFile: (path: string) => void }
+export type ProjectWorkspaceHandle = { openFile: (path: string) => void; openProcess: (process: ProcessInfo) => void }
 
 /** A session to show once the project's tabs have loaded. */
 export type PendingSession = SessionTarget
@@ -80,7 +81,10 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
   const workspaceElement = useRef<HTMLDivElement>(null)
   const draggedFile = useRef<string | null>(null)
   const [fileDrop, setFileDrop] = useState<ReturnType<typeof fileTabPlacement>>()
-  useImperativeHandle(ref, () => ({ openFile: (path) => workspaceRef.current?.addTab(createFileTab(path)) }), [workspaceRef])
+  useImperativeHandle(ref, () => ({
+    openFile: (path) => workspaceRef.current?.addTab(createFileTab(path)),
+    openProcess: (process) => workspaceRef.current?.addTab(createProcessTab(process)),
+  }), [workspaceRef])
   const openTabs = useRef(new Map<string, TabData>())
   const sidebarRef = usePanelRef()
   // The sidebar's width is shared by all projects.

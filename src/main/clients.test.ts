@@ -1,3 +1,4 @@
+import type { ProcessInfo } from '../shared/process'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptySessionView, type SessionPointer } from '../shared/agent'
 import type { AppState, Events, Project } from '../shared/api'
@@ -328,5 +329,18 @@ describe('screens', () => {
     clients.detachScreen(desktop.client, 't1')
     clients.openFileFromScreen('t1', request)
     expect(desktop.received).toHaveLength(1)
+  })
+
+  it('sends the tab of a process a screen started to the client that last typed', async () => {
+    const desktop = connect()
+    const phone = connect(false)
+    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
+    await clients.attachScreen(phone.client, host, 'a', 't1', phoneSize)
+    clients.writeScreen(desktop.client, 't1', 'escritoire run npm run dev\r')
+    const process = { id: 'x', projectId: 'a', command: 'npm run dev' } as ProcessInfo
+
+    clients.openProcessFromScreen('t1', process)
+    expect(desktop.received).toEqual([{ name: 'openProcess', payload: process }])
+    expect(phone.received).toEqual([])
   })
 })

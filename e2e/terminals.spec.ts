@@ -127,3 +127,45 @@ test('opens a file from the escritoire command, resolved from a subdirectory wit
   await close()
   await rm(root, { recursive: true, force: true })
 })
+
+test('starts a supervised process from the escritoire command, and the process list controls it', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(join(project, 'sub dir'), { recursive: true })
+
+  const { page, close } = await launchApp(join(root, 'data'))
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
+  await page.getByRole('option', { name: `Open ${project}/` }).click()
+  await expect(page.getByText('to open a tab')).toBeVisible()
+  await page.keyboard.press(`${modifier}+t`)
+  await page.getByRole('button', { name: 'New terminal' }).click()
+  await expect(page.locator('.xterm-rows:visible')).toContainText(/\S/)
+
+  await page.keyboard.type(`cd "sub dir" && escritoire run node -e "setInterval(() => {}, 1000)"\n`)
+  const command = 'node -e \'setInterval(() => {}, 1000)\''
+  // Its tab opens in front of the terminal.
+  await expect(page.getByRole('tab', { name: command })).toBeVisible()
+  const processes = page.getByRole('region', { name: 'Processes' })
+  const row = processes.getByRole('listitem')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('sub dir')
+  await expect(row.getByLabel('Running')).toBeVisible()
+
+  // Typing the same command again finds the process rather than starting another.
+  await page.getByRole('tab', { name: 'Terminal' }).click()
+  await page.keyboard.type(`escritoire run node -e "setInterval(() => {}, 1000)"\n`)
+  await expect(processes.getByRole('listitem')).toHaveCount(1)
+
+  await row.getByRole('button', { name: `Restart ${command}` }).click({ force: true })
+  await expect(row.getByLabel('Running')).toBeVisible()
+  await row.getByRole('button', { name: `Stop ${command}` }).click({ force: true })
+  await expect(row.getByRole('button', { name: `Start ${command}` })).toBeVisible()
+  await expect(row.getByLabel('Running')).toHaveCount(0)
+  await expect(row.getByRole('button', { name: `Restart ${command}` })).toHaveCount(0)
+  await row.getByRole('button', { name: `Start ${command}` }).click({ force: true })
+  await expect(row.getByLabel('Running')).toBeVisible()
+
+  await close()
+  await rm(root, { recursive: true, force: true })
+})

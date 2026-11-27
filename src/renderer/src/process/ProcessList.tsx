@@ -1,4 +1,4 @@
-import { XIcon } from 'lucide-react'
+import { PlayIcon, RotateCwIcon, SquareIcon, XIcon } from 'lucide-react'
 import type { ProcessInfo } from '../../../shared/process'
 import { api } from '../api'
 import { useProcesses } from '../processes'
@@ -37,20 +37,45 @@ export function ProcessList({ onOpen }: { onOpen: (process: ProcessInfo) => void
                 <ProcessPorts ports={process.ports} />
               </span>
             )}
-            {process.status !== 'running' && (
-              <button
-                type="button"
-                aria-label={`Remove ${process.command}`}
-                title="Remove"
-                onClick={() => void api.removeProcess(project.id, process.id)}
-                className="text-muted-foreground hover:text-foreground invisible flex size-5 shrink-0 items-center justify-center rounded group-hover:visible"
-              >
-                <XIcon className="size-3.5" />
-              </button>
+            {process.status === 'running' ? (
+              <>
+                <RowButton label="Restart" command={process.command} onClick={() => api.restartProcess(project.id, process.id)}>
+                  <RotateCwIcon className="size-3.5" />
+                </RowButton>
+                <RowButton label="Stop" command={process.command} onClick={() => api.stopProcess(project.id, process.id)}>
+                  <SquareIcon className="size-3.5" />
+                </RowButton>
+              </>
+            ) : (
+              <>
+                <RowButton label="Start" command={process.command} onClick={() => api.startProcess(project.id, process.task ? { task: process.task } : { command: process.command, cwd: process.cwd })}>
+                  <PlayIcon className="size-3.5" />
+                </RowButton>
+                <RowButton label="Remove" command={process.command} onClick={() => api.removeProcess(project.id, process.id)}>
+                  <XIcon className="size-3.5" />
+                </RowButton>
+              </>
             )}
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+type RowButtonProps = { label: string; command: string; onClick: () => Promise<unknown>; children: React.ReactNode }
+
+/** Shown on hover or focus, so the list stays calm; always on touch. */
+function RowButton({ label, command, onClick, children }: RowButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={`${label} ${command}`}
+      title={label}
+      onClick={() => void onClick().catch(console.error)}
+      className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+    >
+      {children}
+    </button>
   )
 }

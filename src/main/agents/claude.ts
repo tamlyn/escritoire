@@ -90,8 +90,9 @@ function ideOptions(ide: NonNullable<StartOptions['ide']>): {
                   hookEventName: 'PreToolUse',
                   permissionDecision: 'deny',
                   permissionDecisionReason:
-                    `Background commands aren't available here. Start long-running processes with ${tool('start_process')} ` +
-                    `(check ${tool('list_processes')} first) so the user can see them, and read their output with ${tool('read_output')}.`,
+                    `Background commands aren't available here. Run commands that finish (tests, lint, typecheck, builds) in the foreground. ` +
+                    `Start only long-running ones (dev servers, watch mode) with ${tool('start_process')} (check ${tool('list_processes')} first) ` +
+                    `so the user can see them, and read their output with ${tool('read_output')}.`,
                 },
               }
             },

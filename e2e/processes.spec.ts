@@ -33,7 +33,7 @@ test('runs package.json scripts from the gutter as supervised processes', async 
   await expect(page.locator('.xterm-rows:visible')).toContainText('listening on 5000')
   await expect(serveTab.getByLabel('Running')).toBeVisible()
   const processes = page.getByRole('region', { name: 'Processes' })
-  await expect(processes.getByRole('button', { name: 'npm run serve' })).toBeVisible()
+  await expect(processes.getByRole('button', { name: /^(Running )?npm run serve$/ })).toBeVisible()
 
   // The run icon shows it's running, and clicking it again shows the same process.
   // (CodeMirror hides gutters from assistive technology, so these are found by title.)
@@ -52,9 +52,9 @@ test('runs package.json scripts from the gutter as supervised processes', async 
   await serveTab.click()
   await serveTab.getByRole('button').click()
   await expect(serveTab).toBeHidden()
-  await expect(processes.getByRole('button', { name: 'npm run serve' }).getByLabel('Running')).toBeVisible()
-  await processes.getByRole('button', { name: 'npm run serve' }).click()
-  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(processes.getByRole('button', { name: /^(Running )?npm run serve$/ }).getByLabel('Running')).toBeVisible()
+  await processes.getByRole('button', { name: /^(Running )?npm run serve$/ }).click()
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(page.getByText('Stopped', { exact: true })).toBeVisible()
 
   // After a restart the tab offers to start it again.
@@ -62,7 +62,7 @@ test('runs package.json scripts from the gutter as supervised processes', async 
   ;({ page, close } = await launchApp(dataDir))
   await page.getByRole('tab', { name: 'npm run serve' }).click()
   await expect(page.getByText('Not running.').filter({ visible: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Start' }).filter({ visible: true }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).filter({ visible: true }).click()
   await expect(page.locator('.xterm-rows:visible')).toContainText('listening on 5000')
 
   await close()

@@ -1,6 +1,6 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { openFileOsc } from '../../shared/screen'
+import { terminalRequestOsc } from '../../shared/screen'
 import script from './escritoire.sh?raw'
 
 /**
@@ -12,7 +12,7 @@ export async function installCli(dataDir: string): Promise<string> {
   const binDir = join(dataDir, 'bin')
   const path = join(binDir, 'escritoire')
   await mkdir(binDir, { recursive: true })
-  await writeFile(path, script.replace('@OSC@', String(openFileOsc)))
+  await writeFile(path, script.replaceAll('@OSC@', String(terminalRequestOsc)))
   await chmod(path, 0o755)
   return binDir
 }

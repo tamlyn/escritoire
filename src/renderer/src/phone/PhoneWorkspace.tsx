@@ -55,6 +55,8 @@ export function PhoneWorkspace({ project, pendingSession, onPendingSessionShown,
 
   useImperativeHandle(ref, () => ({
     openFile: (path) => show({ kind: 'file', path, from: view?.kind === 'session' || view?.kind === 'files' ? view : null }),
+    // The phone has no process tabs.
+    openProcess: () => {},
   }), [show, view])
 
   useEffect(() => {

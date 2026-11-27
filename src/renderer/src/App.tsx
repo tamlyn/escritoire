@@ -59,6 +59,9 @@ export function App() {
     const project = state?.projects.find((p) => p.id === projectId)
     if (project) void openablePath(projectId, project.path, path).then((openable) => workspaceRef.current?.openFile(openable))
   }), [activeProjectId, state])
+  useEffect(() => subscribe('openProcess', (process) => {
+    if (process.projectId === activeProjectId) workspaceRef.current?.openProcess(process)
+  }), [activeProjectId])
   useEffect(() => followNotifications(goToSession), [goToSession])
 
   const clearPendingSession = useCallback(() => {

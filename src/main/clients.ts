@@ -1,5 +1,6 @@
 import type { OpenedSession, SessionPointer } from '../shared/agent'
 import type { AppState, Events } from '../shared/api'
+import type { ProcessInfo } from '../shared/process'
 import type { ScreenSize, ScreenSnapshot } from '../shared/screen'
 import type { SendEvent } from './api-server'
 
@@ -244,8 +245,16 @@ export class Clients {
    * it if no client has the screen open.
    */
   openFileFromScreen(screenId: string, payload: Events['openFile']): void {
-    const client = this.screenOwners.get(screenId) ?? this.attachedClients(screenId)[0]
-    client?.send('openFile', payload)
+    this.screenClient(screenId)?.send('openFile', payload)
+  }
+
+  /** As `openFileFromScreen`, for the tab of a process the screen's program started. */
+  openProcessFromScreen(screenId: string, process: ProcessInfo): void {
+    this.screenClient(screenId)?.send('openProcess', process)
+  }
+
+  private screenClient(screenId: string): Client | undefined {
+    return this.screenOwners.get(screenId) ?? this.attachedClients(screenId)[0]
   }
 
   private updateVisibility(pointer: SessionPointer): void {

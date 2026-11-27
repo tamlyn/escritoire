@@ -4,7 +4,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 // CommonJS without detectable named exports.
 import xtermHeadless from '@xterm/headless'
 import { type IPty, spawn } from 'node-pty'
-import { openFileOsc, type ScreenSize, type ScreenSnapshot } from '../shared/screen'
+import { parseTerminalRequest, type ScreenSize, type ScreenSnapshot, type TerminalRequest, terminalRequestOsc } from '../shared/screen'
 
 const { Terminal } = xtermHeadless
 
@@ -24,8 +24,10 @@ type PtyExit = { exitCode: number; signal?: number }
  */
 export class PtyScreen {
   attached = false
-  /** Called with the absolute path of a file the process asks to have opened. */
-  onOpenFile: ((path: string) => void) | null = null
+  /** What a terminal's requests must carry to be obeyed; none are while it's `null`. */
+  requestToken: string | null = null
+  /** Called with each request from the process, such as to open a file. */
+  onRequest: ((request: TerminalRequest) => void) | null = null
   private pty: IPty | null = null
   private paused: IPty | null = null
   private readonly terminal: InstanceType<typeof Terminal>
@@ -44,10 +46,12 @@ export class PtyScreen {
     // where shells put it. The renderer must use the same version as this screen.
     this.terminal.loadAddon(new Unicode11Addon())
     this.terminal.unicode.activeVersion = '11'
-    // Asks for nothing but a file to be opened, so any program may print it.
-    this.terminal.parser.registerOscHandler(openFileOsc, (path) => {
+    // Whatever a process prints reaches here, so only a request with the token is obeyed.
+    this.terminal.parser.registerOscHandler(terminalRequestOsc, (data) => {
+      const request = this.requestToken ? parseTerminalRequest(data, this.requestToken) : null
       // `escritoire ./a.txt` arrives as `<cwd>/./a.txt`, which wouldn't match the tree's path.
-      if (path.startsWith('/')) this.onOpenFile?.(posix.normalize(path))
+      if (request?.type === 'open') request.path = posix.normalize(request.path)
+      if (request) this.onRequest?.(request)
       return true
     })
   }

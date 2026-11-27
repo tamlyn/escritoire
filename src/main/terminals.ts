@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { readlink } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { delimiter } from 'node:path'
@@ -19,6 +20,8 @@ type TerminalsOptions = {
   binDir: string
   /** A program in the terminal asked for the file to be opened. */
   onOpenFile: (projectId: string, terminalId: string, path: string) => void
+  /** A program in the terminal asked for a command to be run under the IDE, in an absolute directory. */
+  onRunCommand: (projectId: string, terminalId: string, cwd: string, command: string) => void
 }
 
 /**
@@ -56,7 +59,10 @@ export class Terminals {
           (data, seq) => this.options.send({ screenId: terminalId, data, seq }),
           this.options.binDir,
         )
-        terminal.screen.onOpenFile = (path) => this.options.onOpenFile(projectId, terminalId, path)
+        terminal.screen.onRequest = (request) => {
+          if (request.type === 'open') this.options.onOpenFile(projectId, terminalId, request.path)
+          else this.options.onRunCommand(projectId, terminalId, request.cwd, request.command)
+        }
         terminal.start(saved?.cwd ?? this.options.projectPath(projectId))
         this.terminals.set(terminalId, terminal)
         return terminal
@@ -183,9 +189,12 @@ class ShellTerminal {
   start(cwd: string): void {
     const shell = process.env.SHELL || userInfo().shell || '/bin/sh'
     const path = [this.binDir, process.env.PATH].filter(Boolean).join(delimiter)
+    // New for each shell, so nothing from an earlier one (or its scrollback) can ask for anything.
+    const token = randomBytes(16).toString('hex')
+    this.screen.requestToken = token
     this.screen.spawn(shell, [], cwd, () => {}, () => {
       this.screen.write(notice('Shell exited. Press any key to start a new one.'))
-    }, { PATH: path })
+    }, { PATH: path, ESCRITOIRE_TERMINAL_TOKEN: token })
   }
 
   async save(fallbackCwd: string): Promise<SavedTerminal> {

@@ -222,7 +222,7 @@ function windowLabel(minutes: number | null): string {
 function ideConfig(ide: StartOptions['ide']) {
   return ide ? {
     config: { mcp_servers: { escritoire: { url: ide.url, http_headers: ide.headers } } },
-    developerInstructions: 'Use the escritoire MCP supervisor tools for long-running processes and background commands so the user can see and control them. Check list_processes before starting a process.',
+    developerInstructions: 'Run commands that finish (tests, lint, typecheck, builds) normally in the foreground. Use the escritoire MCP supervisor tools for long-running processes and background commands (dev servers, watch mode) so the user can see and control them. Check list_processes before starting a process.',
   } : {}
 }
 

@@ -423,6 +423,12 @@ void app.whenReady().then(async () => {
     send: (output) => send('screenOutput', output),
     binDir: await installCli(dataDir),
     onOpenFile: (projectId, terminalId, path) => clients.openFileFromScreen(terminalId, { projectId, path }),
+    onRunCommand: (projectId, terminalId, cwd, command) => {
+      supervisor.start(projectId, { command, cwd }).then(
+        ({ process }) => clients.openProcessFromScreen(terminalId, process),
+        console.error,
+      )
+    },
   })
   const connections = new ConnectionStore(dataDir)
   const databases = new Databases({

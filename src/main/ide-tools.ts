@@ -30,8 +30,9 @@ export function registerSupervisorTools(server: McpServer, supervisor: Superviso
     'start_process',
     {
       description:
-        'Start a long-running or background process (dev server, watcher, build) under the IDE, where the user can ' +
-        'see and control it. Use this instead of running commands in the background. If the same command is already ' +
+        'Start a long-running process (dev server, watch-mode test runner or compiler) under the IDE, where the user ' +
+        'can see and control it. Use this instead of running commands in the background. Run commands that finish ' +
+        '(a test run, lint, typecheck, build) normally in the foreground instead. If the same command is already ' +
         'running in the same directory, returns that process instead of starting another. Give either `command` ' +
         '(run with /bin/sh, `cwd` relative to the project root or absolute, and may be outside the project) or `task`, a script in a package.json or ' +
         'a task in a mise.toml, which runs as the same command the user gets from the run icon in that file.',
