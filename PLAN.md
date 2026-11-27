@@ -10,12 +10,18 @@ The architecture review rated queue ownership (19) as a strong recommendation. R
 
 Briefs 19, 21 and 23 now end with a proposed design and open questions, awaiting a decision before implementation.
 
+A second review (27 November 2026) led to the settings resolver, `FileDocument` and the screens registry, and left 37 to 40 for later. Do 37 with or after 23, and 40 after 19.
+
 - [19. Give each session one owner for queued delivery](docs/plans/19-queue-ownership.md)
 - [20. Share the handover from snapshots to live events](docs/plans/20-snapshot-handover.md)
 - [21. Move domain rules out of createApi](docs/plans/21-create-api.md)
 - [22. Unify the cache for agent probes](docs/plans/22-agent-probes.md)
 - [23. Give main ownership of open sessions and terminals](docs/plans/23-open-project-items.md)
 - [24. Support several windows with one project per window](docs/plans/24-project-windows.md)
+- [37. Keep session records apart from loaded sessions](docs/plans/37-session-records.md)
+- [38. Share one refresh policy for change hints](docs/plans/38-live-queries.md)
+- [39. Have main return each file's canonical path](docs/plans/39-canonical-paths.md)
+- [40. Share run lifecycle state between the agent adapters](docs/plans/40-run-state.md)
 
 ## Remote access
 
