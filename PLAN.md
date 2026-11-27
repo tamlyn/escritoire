@@ -8,6 +8,8 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 
 The architecture review rated queue ownership (19) as a strong recommendation. Revisit 19 when queued delivery changes. The shared snapshot handover (20) is worth exploring when working on reconnection. Task 23 establishes the shared project state used by 24.
 
+Briefs 19, 21 and 23 now end with a proposed design and open questions, awaiting a decision before implementation.
+
 - [19. Give each session one owner for queued delivery](docs/plans/19-queue-ownership.md)
 - [20. Share the handover from snapshots to live events](docs/plans/20-snapshot-handover.md)
 - [21. Move domain rules out of createApi](docs/plans/21-create-api.md)
