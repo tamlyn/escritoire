@@ -24,10 +24,13 @@ export function MediaView({ path, mimeType, base64 }: Props) {
 function useBlobUrl(mimeType: string, base64: string): string | null {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-    const created = URL.createObjectURL(new Blob([bytes], { type: mimeType }))
+    const created = URL.createObjectURL(base64Blob(mimeType, base64))
     setUrl(created)
     return () => URL.revokeObjectURL(created)
   }, [mimeType, base64])
   return url
+}
+
+export function base64Blob(mimeType: string, base64: string): Blob {
+  return new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], { type: mimeType })
 }

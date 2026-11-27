@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import type { EditorView } from '@codemirror/view'
+import { useMemo, useRef, useState } from 'react'
 import type { ProcessInfo } from '../../../shared/process'
 import { isSqlFile } from '../../../shared/sql'
 import { api } from '../api'
@@ -17,10 +18,12 @@ type Props = Pick<EditorProps, 'onPositionChanged' | 'blame' | 'onBlameChange' |
   position: Partial<EditorPosition>
   /** Without it, a task file can't start its tasks from here, as there'd be nowhere to show them. */
   onProcessStarted?: (process: ProcessInfo) => void
+  /** Opens a file linked from a preview. */
+  onOpenFile: (path: string) => void
 }
 
 /** A project file in its editor, wherever it is shown. */
-export function FileView({ path, position, onProcessStarted, ...editorProps }: Props) {
+export function FileView({ path, position, onProcessStarted, onOpenFile, ...editorProps }: Props) {
   const project = useProject()
   const content = useFileContent(project.id, path)
   const processes = useProcesses(project.id)
@@ -55,31 +58,35 @@ export function FileView({ path, position, onProcessStarted, ...editorProps }: P
           initialPosition={position}
           onRunTask={onProcessStarted && ((name) => void runTask(name))}
           runningTasks={runningTasks}
+          onOpenFile={onOpenFile}
         />
       )
   }
 }
 
-function TextFile(props: EditorProps) {
+function TextFile({ onOpenFile, ...props }: EditorProps & { onOpenFile: (path: string) => void }) {
   const format = previewFormat(props.path)
-  const [preview, setPreview] = useState(false)
-  const [text, setText] = useState(props.content.text)
+  const viewRef = useRef<EditorView | null>(null)
+  /** The previewed text, while the preview is shown. */
+  const [preview, setPreview] = useState<string | null>(null)
 
   if (isSqlFile(props.path)) {
     return <SqlFile path={props.path} renderEditor={(sql) => <Editor {...props} {...sql} />} />
   }
   if (!format) return <Editor {...props} />
 
+  const showPreview = () => setPreview(viewRef.current?.state.sliceDoc() ?? props.content.text)
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 justify-end gap-1 border-b px-2 py-1">
-        <Button type="button" variant={preview ? 'ghost' : 'secondary'} size="xs" aria-pressed={!preview} onClick={() => setPreview(false)}>Source</Button>
-        <Button type="button" variant={preview ? 'secondary' : 'ghost'} size="xs" aria-pressed={preview} onClick={() => setPreview(true)}>Preview</Button>
+        <Button type="button" variant={preview === null ? 'secondary' : 'ghost'} size="xs" aria-pressed={preview === null} onClick={() => setPreview(null)}>Source</Button>
+        <Button type="button" variant={preview === null ? 'ghost' : 'secondary'} size="xs" aria-pressed={preview !== null} onClick={showPreview}>Preview</Button>
       </div>
-      <div hidden={preview} className="min-h-0 flex-1">
-        <Editor {...props} onTextChanged={setText} onReveal={() => setPreview(false)} />
+      <div hidden={preview !== null} className="min-h-0 flex-1">
+        {/* Followed only while previewing, since it copies the whole document. */}
+        <Editor {...props} viewRef={viewRef} onTextChanged={preview === null ? undefined : setPreview} onReveal={() => setPreview(null)} />
       </div>
-      {preview && <FilePreview path={props.path} format={format} text={text} />}
+      {preview !== null && <FilePreview path={props.path} format={format} text={preview} onOpenFile={onOpenFile} />}
     </div>
   )
 }

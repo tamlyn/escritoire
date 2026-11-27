@@ -55,6 +55,8 @@ export type SessionManagerDeps = {
   /** The model and effort new sessions start with. */
   defaults?: SettingDefaults
   projectPath: (projectId: string) => string
+  /** The agent session ids in the project's saved tabs. */
+  sessionTabs: (projectId: string) => Promise<Set<string>>
   /** The IDE's MCP server for a project, given to every session the IDE starts. */
   ideConnection?: (projectId: string) => IdeServerConnection
   send: <K extends keyof Events>(name: K, payload: Events[K]) => void
@@ -484,13 +486,15 @@ export class SessionManager {
 
   /**
    * Stops the project's agents, cancels its loads and waits for its saves.
-   * Its sessions stay listed, as they would after a restart.
+   * Its sessions in tabs stay listed, as they would after a restart.
    */
   async closeProject(projectId: string): Promise<void> {
+    const tabs = this.closed ? new Set<string>() : await this.deps.sessionTabs(projectId)
     const project = this.projects.get(projectId)
     this.projects.delete(projectId)
     const closing = [...this.sessions.values()].filter((session) => session.projectId === projectId)
     for (const { pointer, record } of closing) {
+      if (!tabs.has(pointer.agentSessionId)) continue
       this.unloaded.set(pointer.agentSessionId, {
         projectId,
         pointer,

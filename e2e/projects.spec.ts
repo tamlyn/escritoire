@@ -134,6 +134,17 @@ test('switches projects from their tiles and the projects menu, and opens a fold
   await page.getByRole('option', { name: /Open folder/ }).click()
   await expect(currentProject(page)).toHaveText('gamma')
 
+  // A folder that can't be opened says why in the projects menu.
+  await writeFile(join(root, 'notes.txt'), '')
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, join(root, 'notes.txt'))
+  await page.getByRole('button', { name: 'Projects' }).click()
+  await page.getByRole('option', { name: /Open folder/ }).click()
+  await expect(page.getByText(`Not a directory: ${join(root, 'notes.txt')}`)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(currentProject(page)).toHaveText('gamma')
+
   // Typing shows the search box and filters the projects, whatever the case.
   await page.keyboard.press(`${modifier}+Shift+p`)
   await expect(page.getByPlaceholder('Filter projects, or type a path…')).not.toBeInViewport()

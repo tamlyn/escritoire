@@ -386,6 +386,7 @@ void app.whenReady().then(async () => {
     store: sessionStore,
     defaults: settingDefaults,
     projectPath: (projectId) => projects.getProject(projectId).path,
+    sessionTabs: (projectId) => projects.sessionTabs(projectId),
     ideConnection: (projectId) => ideServer.connection(projectId),
     send,
     onSummariesChanged: (summaries) => {

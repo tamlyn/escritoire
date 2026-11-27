@@ -350,11 +350,13 @@ test('focuses a new editor and supports Tab completion, indentation, moving and 
   }
 })
 
+// Dropping from the tree copies the workspace library's own hit areas, using its
+// undocumented DOM attributes, so this covers each kind of target in case an upgrade changes them.
 test('drops a tree file between tabs and into a split like an open tab', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
   const project = join(root, 'project')
   await mkdir(project)
-  for (const path of ['a.txt', 'b.txt', 'c.txt', 'd.txt']) await writeFile(join(project, path), path)
+  for (const path of ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt']) await writeFile(join(project, path), path)
   const { page, close } = await launchApp(join(root, 'data'))
   try {
     await openProject(page, project)
@@ -382,6 +384,18 @@ test('drops a tree file between tabs and into a split like an open tab', async (
     await page.mouse.up()
     await expect(panels).toHaveCount(3)
     await expect.poll(tabLabels).toEqual(['a.txt', 'b.txt', 'c.txt', 'd.txt'])
+
+    const middle = (await panels.first().boundingBox())!
+    await entry('e.txt').dragTo(panels.first(), { targetPosition: { x: middle.width / 2, y: middle.height / 2 } })
+    await expect(page.getByRole('tablist').first().getByRole('tab')).toHaveText(['a.txt', 'b.txt', 'e.txt'])
+
+    const layout = page.locator('[data-workspace-layout]')
+    const whole = (await layout.boundingBox())!
+    await entry('f.txt').dragTo(layout, { targetPosition: { x: whole.width / 2, y: whole.height - 4 } })
+    await expect(panels).toHaveCount(4)
+    const bottom = (await page.locator('[data-tabset-id]', { has: tab('f.txt') }).boundingBox())!
+    expect(bottom.width).toBeCloseTo(whole.width, -1)
+    expect(bottom.y).toBeGreaterThan(whole.y + whole.height / 2)
   } finally {
     await close()
     await rm(root, { recursive: true, force: true })
@@ -450,3 +464,28 @@ function minimalPdf(text: string): string {
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
   return pdf
 }
+
+test('opens links and shows images relative to a previewed Markdown file', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(join(project, 'docs', 'shots'), { recursive: true })
+  await writeFile(join(project, 'docs', 'guide.md'), '# Guide\n\nSee the [plan](plan.md).\n\n![Screenshot](shots/icon.png)\n')
+  await writeFile(join(project, 'docs', 'plan.md'), '# The plan\n')
+  await writeFile(join(project, 'docs', 'shots', 'icon.png'), await readFile('src/renderer/src/assets/icon.png'))
+  const { page, close } = await launchApp(join(root, 'data'))
+  try {
+    await openProject(page, project)
+    await page.getByRole('treeitem', { name: 'docs' }).click()
+    await page.getByRole('treeitem', { name: 'guide.md' }).click()
+    await page.getByRole('button', { name: 'Preview' }).click()
+
+    const image = page.getByRole('img', { name: 'Screenshot' })
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
+    await page.getByRole('link', { name: 'plan' }).click()
+    await expect(page.getByRole('tab', { name: 'plan.md' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.cm-content:visible')).toContainText('# The plan')
+  } finally {
+    await close()
+    await rm(root, { recursive: true, force: true })
+  }
+})

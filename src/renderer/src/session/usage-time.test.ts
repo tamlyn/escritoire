@@ -27,6 +27,12 @@ describe('five-hour allowance warning', () => {
     expect(fiveHourWarning(limit(41), 120 * minute)).toBe('projected')
   })
 
+  it('waits for an hour of the window before projecting', () => {
+    expect(fiveHourWarning(limit(2), 3 * minute)).toBeUndefined()
+    expect(fiveHourWarning(limit(50), 59 * minute)).toBeUndefined()
+    expect(fiveHourWarning(limit(21), 60 * minute)).toBe('projected')
+  })
+
   it('shows low allowance below 10%, overriding a projected warning', () => {
     expect(fiveHourWarning(limit(89.9), 285 * minute)).toBeUndefined()
     expect(fiveHourWarning(limit(90), 285 * minute)).toBeUndefined()

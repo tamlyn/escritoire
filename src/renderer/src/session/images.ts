@@ -1,4 +1,5 @@
 import type { ImageAttachment } from '../../../shared/agent'
+import { errorMessage } from '../api'
 
 // Claude scales anything with a longer side down to about this, so sending
 // more only costs upload size.
@@ -29,8 +30,24 @@ export async function toAttachment(file: Blob): Promise<ImageAttachment> {
   }
 }
 
-export function imageFiles(data: DataTransfer): File[] {
+function imageFiles(data: DataTransfer): File[] {
   return [...data.files].filter((file) => file.type.startsWith('image/'))
+}
+
+/** Drop and paste handlers that attach the images among what's dropped or pasted. */
+export function imageInputHandlers(attach: (files: File[]) => void) {
+  const take = (event: React.SyntheticEvent, data: DataTransfer) => {
+    const files = imageFiles(data)
+    if (files.length === 0) return
+    // Some apps put an image's name or source alongside it; the image is what was meant.
+    event.preventDefault()
+    attach(files)
+  }
+  return {
+    onDragOver: (event: React.DragEvent) => event.dataTransfer.types.includes('Files') && event.preventDefault(),
+    onDrop: (event: React.DragEvent) => take(event, event.dataTransfer),
+    onPaste: (event: React.ClipboardEvent) => take(event, event.clipboardData),
+  }
 }
 
 function encode(bitmap: ImageBitmap, width: number, height: number, type: string): Promise<Blob> {
@@ -62,8 +79,7 @@ export async function prepareImages(files: File[]) {
     images: results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []),
     errors: results.flatMap((result, index) => {
       if (result.status === 'fulfilled') return []
-      const error = result.reason instanceof Error ? result.reason.message : String(result.reason)
-      return [`Couldn't attach ${files[index]!.name || 'the image'}: ${error}`]
+      return [`Couldn't attach ${files[index]!.name || 'the image'}: ${errorMessage(result.reason)}`]
     }),
   }
 }

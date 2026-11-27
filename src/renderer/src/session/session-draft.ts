@@ -1,6 +1,7 @@
 import type { ImageAttachment, UserInput } from '../../../shared/agent'
 
-type DraftState = UserInput & { attaching: number; errors: string[]; failed: UserInput[] }
+export type AttachmentState = { images: ImageAttachment[]; errors: string[]; attaching: number }
+type DraftState = UserInput & AttachmentState & { failed: UserInput[] }
 type Persistence = {
   save: (text: string) => Promise<void>
   send: (input: UserInput) => Promise<void>
@@ -56,14 +57,8 @@ export class SessionDraft {
     this.update({ images: change(this.state.images) })
   }
 
-  async attach(prepare: () => Promise<{ images: ImageAttachment[]; errors: string[] }>) {
-    this.update({ attaching: this.state.attaching + 1 })
-    try {
-      const { images, errors } = await prepare()
-      this.update({ images: [...this.state.images, ...images], errors })
-    } finally {
-      this.update({ attaching: this.state.attaching - 1 })
-    }
+  attach(prepare: PrepareImages) {
+    return attachImages(prepare, (change) => this.update(change(this.state)))
   }
 
   private scheduleSave() {
@@ -113,5 +108,21 @@ export class SessionDraft {
       this.update({ images: input.images })
     }
     this.update({ failed: this.state.failed.filter((_, i) => i !== index) })
+  }
+}
+
+type PrepareImages = () => Promise<{ images: ImageAttachment[]; errors: string[] }>
+
+/** Adds the prepared images, counting preparations in progress so a send can wait for them. */
+export async function attachImages(
+  prepare: PrepareImages,
+  update: (change: (state: AttachmentState) => Partial<AttachmentState>) => void,
+) {
+  update((state) => ({ attaching: state.attaching + 1 }))
+  try {
+    const { images, errors } = await prepare()
+    update((state) => ({ images: [...state.images, ...images], errors }))
+  } finally {
+    update((state) => ({ attaching: state.attaching - 1 }))
   }
 }

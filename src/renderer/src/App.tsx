@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sessionTarget } from '../../shared/agent'
 import type { AppState } from '../../shared/api'
-import { api, isDesktop, rememberActiveProject, subscribe } from './api'
+import { api, errorMessage, isDesktop, rememberActiveProject, subscribe } from './api'
 import { AppMenu } from './AppMenu'
 import { useIsCompact } from './phone/compact'
 import { PhoneWorkspace } from './phone/PhoneWorkspace'
@@ -24,6 +24,7 @@ export function App() {
   // One at a time, so a palette's shortcut swaps to it from another.
   const [palette, setPalette] = useState<'projects' | 'files' | 'actions' | 'find' | null>(null)
   const [projectQuery, setProjectQuery] = useState('')
+  const [folderError, setFolderError] = useState<string | null>(null)
   const [findSeed, setFindSeed] = useState<string | null>(null)
   const [pendingSession, setPendingSession] = useState<PendingSession | null>(null)
   const workspaceRef = useRef<ProjectWorkspaceHandle>(null)
@@ -59,8 +60,9 @@ export function App() {
     notificationSessionShown()
   }, [])
 
-  const showProjects = useCallback((query: string) => {
+  const showProjects = useCallback((query: string, error: string | null = null) => {
     setProjectQuery(query)
+    setFolderError(error)
     setPalette('projects')
   }, [])
 
@@ -69,7 +71,9 @@ export function App() {
   const openFolder = useCallback(() => {
     if (!window.desktop) return showProjects('~/')
     void window.desktop.chooseFolder().then(async (path) => {
-      if (path) setState(await api.openProject(path))
+      if (!path) return
+      // In the projects menu, where the path can be corrected or tried again.
+      await api.openProject(path).then(setState, (error: unknown) => showProjects(`${path}/`, errorMessage(error)))
     }).catch((error: unknown) => console.error(error))
   }, [showProjects])
 
@@ -121,6 +125,7 @@ export function App() {
           onQueryChange={setProjectQuery}
           openFolderShortcut={shortcutLabel(openFolderShortcut)}
           onOpenFolder={openFolder}
+          folderError={folderError}
           onOpenPath={(path) => api.openProject(path).then(setState)}
           onActivate={activateProject}
           onClose={closeProject}

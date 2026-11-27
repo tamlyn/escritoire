@@ -23,3 +23,14 @@ export function parentPath(path: string): string {
 export function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
+
+/** A path written relative to `directory`, such as a link in a Markdown file; absolute and `~/` paths stand alone. */
+export function resolvePath(directory: string, path: string): string {
+  if (path.startsWith('/') || path.startsWith('~/')) return path
+  const segments = directory ? directory.split('/') : []
+  for (const segment of path.split('/')) {
+    if (segment === '..' && segments.length > 0 && segments.at(-1) !== '..') segments.pop()
+    else if (segment !== '.' && segment !== '') segments.push(segment)
+  }
+  return segments.join('/')
+}

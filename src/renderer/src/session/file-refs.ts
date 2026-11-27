@@ -68,6 +68,7 @@ export function fileHref(ref: FileRef, detected: boolean): string {
 
 /** `detected` links were found in plain text rather than written as links, so may not be files. */
 export function parseFileHref(href: string): (FileRef & { detected: boolean }) | null {
+  if (href.startsWith(`/${hrefPrefix}`)) href = href.slice(1)
   if (!href.startsWith(hrefPrefix)) return null
   const params = new URLSearchParams(href.slice(hrefPrefix.length))
   const path = params.get('path')
@@ -87,11 +88,16 @@ function linkChildren(parent: Node): void {
   parent.children = parent.children.flatMap((node): Node[] => {
     switch (node.type) {
       case 'link':
-      case 'definition': {
-        const ref = hrefFileRef(node.url ?? '')
-        if (ref) node.url = fileHref(ref, false)
+        linkHref(node)
+        // An image can be a link's content.
+        node.children?.forEach((child) => child.type === 'image' && imageSrc(child))
         return [node]
-      }
+      case 'definition':
+        linkHref(node)
+        return [node]
+      case 'image':
+        imageSrc(node)
+        return [node]
       case 'inlineCode': {
         const ref = wholeFileRef(node.value ?? '')
         return [ref ? link(ref, [node]) : node]
@@ -106,6 +112,17 @@ function linkChildren(parent: Node): void {
         return [node]
     }
   })
+}
+
+function linkHref(node: Node): void {
+  const ref = hrefFileRef(node.url ?? '')
+  if (ref) node.url = fileHref(ref, false)
+}
+
+// Streamdown blocks an image whose URL is only a fragment, but lets a path through.
+function imageSrc(node: Node): void {
+  const ref = hrefFileRef(node.url ?? '')
+  if (ref) node.url = `/${fileHref(ref, false)}`
 }
 
 function splitText(text: string): Node[] {

@@ -2,6 +2,8 @@ import type { PlanLimit } from '../../../shared/agent'
 
 const minute = 60_000
 const fiveHours = 5 * 60 * minute
+// Early in the window a single busy turn makes any rate look unsustainable.
+const minProjectionTime = 60 * minute
 
 export function cacheCountdown(at: number, ttl: number, now: number): string {
   const remaining = at + ttl - Math.max(at, now)
@@ -19,5 +21,5 @@ export function fiveHourWarning(limit: PlanLimit | undefined, now: number): 'low
 
   const elapsed = fiveHours - (limit.resetsAt - now)
   // Extrapolate the average rate since the window started.
-  if (elapsed > 0 && limit.usedPercent / 100 > elapsed / fiveHours) return 'projected'
+  if (elapsed >= minProjectionTime && limit.usedPercent / 100 > elapsed / fiveHours) return 'projected'
 }

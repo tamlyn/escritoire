@@ -79,3 +79,22 @@ it('links paths in text and code, but not in code blocks or existing links', () 
     ],
   })
 })
+
+it('points images at files, including one inside a link, but leaves web images alone', () => {
+  const tree = {
+    type: 'root',
+    children: [
+      { type: 'image', url: 'shots/a.png' },
+      { type: 'image', url: 'https://example.com/b.png' },
+      { type: 'link', url: 'shots/c.png', children: [{ type: 'image', url: 'shots/c.png' }] },
+    ],
+  }
+  remarkFileLinks()(tree)
+  expect(tree.children.map((node) => node.url)).toEqual([
+    `/${fileHref({ path: 'shots/a.png' }, false)}`,
+    'https://example.com/b.png',
+    fileHref({ path: 'shots/c.png' }, false),
+  ])
+  expect(tree.children[2]!.children![0]!.url).toBe(`/${fileHref({ path: 'shots/c.png' }, false)}`)
+  expect(parseFileHref(tree.children[0]!.url)).toEqual({ path: 'shots/a.png', detected: false })
+})

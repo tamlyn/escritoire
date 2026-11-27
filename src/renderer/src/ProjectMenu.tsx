@@ -30,6 +30,8 @@ type Props = {
   openFolderShortcut: string
   /** Only on a desktop: a phone opens a folder by typing its path. */
   onOpenFolder: () => void
+  /** Why the folder picked with `onOpenFolder` couldn't be opened, shown when the menu next opens. */
+  folderError: string | null
   onOpenPath: (path: string) => Promise<void>
   onActivate: (projectId: string) => void
   onClose: (projectId: string) => void
@@ -81,7 +83,7 @@ export function ProjectMenu(props: Props) {
     if (open) {
       setOpens((count) => count + 1)
       setHighlighted('')
-      setError(null)
+      setError(props.folderError)
     }
   }
 

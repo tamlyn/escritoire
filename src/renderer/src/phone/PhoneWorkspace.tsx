@@ -73,7 +73,12 @@ export function PhoneWorkspace({ project, pendingSession, onPendingSessionShown,
             <FileTree onOpenFile={(path) => show({ kind: 'file', path, from: files })} />
           </Screen>
         ) : view?.kind === 'file' ? (
-          <OpenFile key={view.path} path={view.path} onBack={() => show(view.from)} />
+          <OpenFile
+            key={view.path}
+            path={view.path}
+            onBack={() => show(view.from)}
+            onOpenFile={(path) => show({ kind: 'file', path, from: view.from })}
+          />
         ) : view?.kind === 'terminal' ? (
           <Screen title={view.title} onBack={() => show(null)}>
             <PhoneTerminal key={view.terminalId} terminalId={view.terminalId} />
@@ -129,7 +134,7 @@ function OpenSession({ view, onShow }: { view: SessionPhoneView; onShow: Show })
   )
 }
 
-function OpenFile({ path, onBack }: { path: string; onBack: () => void }) {
+function OpenFile({ path, onBack, onOpenFile }: { path: string; onBack: () => void; onOpenFile: (path: string) => void }) {
   const [blame, setBlame] = useState(false)
   return (
     <Screen title={baseName(path)} onBack={onBack}>
@@ -140,6 +145,7 @@ function OpenFile({ path, onBack }: { path: string; onBack: () => void }) {
         onBlameChange={setBlame}
         onPositionChanged={() => {}}
         onOpenCommit={() => {}}
+        onOpenFile={onOpenFile}
       />
     </Screen>
   )

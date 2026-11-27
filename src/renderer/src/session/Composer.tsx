@@ -5,7 +5,7 @@ import type { SessionPointer, SessionSettings, SettingChoices, SlashCommand } fr
 import { baseName, parentPath } from '../../../shared/files'
 import { api } from '../api'
 import { useIsCompact } from '../phone/compact'
-import { imageFiles, prepareImages } from './images'
+import { imageInputHandlers, prepareImages } from './images'
 import { fuzzyFinder } from '../fuzzy'
 import { activeCommand, activeMention, insertMention, type Mention } from './mentions'
 import { nextPermissionMode } from './SessionControls'
@@ -126,9 +126,7 @@ export function Composer({
     requestAnimationFrame(() => element.setSelectionRange(inserted.caret, inserted.caret))
   }
 
-  function attach(files: File[]) {
-    void draft.attach(() => prepareImages(files))
-  }
+  const imageInput = imageInputHandlers((files) => void draft.attach(() => prepareImages(files)))
 
   function send() {
     if (!canSend || attaching) return
@@ -209,21 +207,6 @@ export function Composer({
     return name !== mention.query && name.startsWith(mention.query)
   }
 
-  function onPaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
-    const pasted = imageFiles(event.clipboardData)
-    if (pasted.length === 0) return
-    // Some apps put an image's name or source alongside it; the image is what was meant.
-    event.preventDefault()
-    void attach(pasted)
-  }
-
-  function onDrop(event: React.DragEvent<HTMLDivElement>) {
-    const dropped = imageFiles(event.dataTransfer)
-    if (dropped.length === 0) return
-    event.preventDefault()
-    void attach(dropped)
-  }
-
   return (
     <div className="relative">
       {matches.length > 0 && (
@@ -258,8 +241,8 @@ export function Composer({
         </div>
       )}
       <div
-        onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
-        onDrop={onDrop}
+        onDragOver={imageInput.onDragOver}
+        onDrop={imageInput.onDrop}
         className="flex flex-col border-t pt-1.5"
       >
         {failed.map((input, index) => (
@@ -280,7 +263,7 @@ export function Composer({
             onSelect={(event) => updateMention(text, event.currentTarget.selectionStart)}
             onBlur={() => setMention(null)}
             onKeyDown={onKeyDown}
-            onPaste={onPaste}
+            onPaste={imageInput.onPaste}
             autoFocus={autoFocus}
             rows={1}
             placeholder={offered ? `${offered} (Tab)` : working ? (compact ? 'Queue a message' : 'Queue a message for when the agent finishes') : compact ? 'Message agent' : 'Message agent, @ to mention a file, / for commands'}

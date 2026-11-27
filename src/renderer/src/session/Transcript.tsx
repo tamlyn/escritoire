@@ -25,7 +25,8 @@ import { Button } from '@/components/ui/button'
 import { errorMessage } from '../api'
 import { useIsCompact } from '../phone/compact'
 import { AttachmentPreview } from './AttachmentPreview'
-import { imageFiles, imageUrl, prepareImages } from './images'
+import { imageInputHandlers, imageUrl, prepareImages } from './images'
+import { type AttachmentState, attachImages } from './session-draft'
 import { WorkingAnimation } from './WorkingAnimation'
 
 /** `onEdit` sends an updated copy of a past message of the user's; leave it out while that can't be done. */
@@ -223,10 +224,8 @@ function MessageEditor({ item, onCancel, onSubmit }: {
   onSubmit?: (input: UserInput) => Promise<void>
 }) {
   const [text, setText] = useState(item.text)
-  const [images, setImages] = useState(item.images ?? [])
-  const [errors, setErrors] = useState<string[]>([])
+  const [{ images, errors, attaching }, setAttachments] = useState<AttachmentState>({ images: item.images ?? [], errors: [], attaching: 0 })
   const [error, setError] = useState<string | null>(null)
-  const [attaching, setAttaching] = useState(0)
   const [sending, setSending] = useState(false)
   const compact = useIsCompact()
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -236,21 +235,19 @@ function MessageEditor({ item, onCancel, onSubmit }: {
   const hasChanges = text.trim() !== item.text || images.length !== (item.images?.length ?? 0)
     || images.some((image, index) => image !== item.images?.[index])
 
-  async function attach(files: File[]) {
+  function attach(files: File[]) {
     if (sending || files.length === 0) return
-    setAttaching((count) => count + 1)
-    const prepared = await prepareImages(files)
-    setImages((current) => [...current, ...prepared.images])
-    setErrors(prepared.errors)
-    setAttaching((count) => count - 1)
+    void attachImages(() => prepareImages(files), (change) => setAttachments((state) => ({ ...state, ...change(state) })))
   }
+  const imageInput = imageInputHandlers(attach)
 
   function submit() {
     if (!onSubmit || sending || attaching || (!text.trim() && !images.length)) return
     if (!hasChanges) return onCancel()
     setError(null)
     setSending(true)
-    onSubmit({ text: text.trim(), images }).catch((reason: unknown) => {
+    // Usually the view has moved to the new branch by now, but closing doesn't depend on it.
+    onSubmit({ text: text.trim(), images }).then(onCancel, (reason: unknown) => {
       setError(errorMessage(reason))
       setSending(false)
     })
@@ -260,16 +257,11 @@ function MessageEditor({ item, onCancel, onSubmit }: {
     <Message from="user">
       <MessageContent
         className="ring-ring/50 w-full ring-2"
-        onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
-        onDrop={(event) => {
-          const files = imageFiles(event.dataTransfer)
-          if (files.length === 0) return
-          event.preventDefault()
-          void attach(files)
-        }}
+        onDragOver={imageInput.onDragOver}
+        onDrop={imageInput.onDrop}
       >
         <AttachmentPreview images={images} errors={errors} onRemove={(index) => {
-          if (!sending) setImages((current) => current.filter((_, i) => i !== index))
+          if (!sending) setAttachments((state) => ({ ...state, images: state.images.filter((_, i) => i !== index) }))
         }} />
         <textarea
           ref={textarea}
@@ -278,12 +270,7 @@ function MessageEditor({ item, onCancel, onSubmit }: {
           autoFocus
           readOnly={sending}
           onChange={(event) => setText(event.target.value)}
-          onPaste={(event) => {
-            const files = imageFiles(event.clipboardData)
-            if (files.length === 0) return
-            event.preventDefault()
-            void attach(files)
-          }}
+          onPaste={imageInput.onPaste}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return
             if (event.key === 'Enter' && !event.shiftKey && !compact) {
@@ -302,7 +289,7 @@ function MessageEditor({ item, onCancel, onSubmit }: {
             <label className="cursor-pointer focus-within:ring-2">
               Add images
               <input type="file" accept="image/*" multiple disabled={sending} className="sr-only" onChange={(event) => {
-                void attach(Array.from(event.currentTarget.files ?? []))
+                attach(Array.from(event.currentTarget.files ?? []))
                 event.currentTarget.value = ''
               }} />
             </label>

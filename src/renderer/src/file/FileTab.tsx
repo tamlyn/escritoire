@@ -1,5 +1,5 @@
 import { useParentWorkspace } from 'react-resizable-panels'
-import { createCommitTab, createProcessTab, type Tab, type TabData } from '../tabs'
+import { createCommitTab, createFileTab, createProcessTab, type Tab, type TabData } from '../tabs'
 import { FileView } from './FileView'
 
 type FileTabData = Extract<TabData, { kind: 'file' }>
@@ -16,6 +16,7 @@ export function FileTab({ tab, data }: { tab: Tab; data: FileTabData }) {
       onBlameChange={(on) => workspace?.updateTab(tab.id, { data: { ...data, blame: on } })}
       onOpenCommit={(commit) => workspace?.addTab(createCommitTab(commit))}
       onProcessStarted={(process) => workspace?.addTab(createProcessTab(process))}
+      onOpenFile={(path) => workspace?.addTab(createFileTab(path))}
     />
   )
 }

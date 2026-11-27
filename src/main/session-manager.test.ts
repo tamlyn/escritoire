@@ -57,15 +57,17 @@ async function setup(history: Item[] = [], now?: () => number) {
   const dataDir = await mkdtemp(join(tmpdir(), 'escritoire-sessions-'))
   const { adapter, runs } = fakeAdapter(history)
   const sent: { name: string; payload: unknown }[] = []
+  const tabs = new Set<string>()
   let time = 1000
   const manager = new SessionManager({
     adapters: { claude: adapter },
     store: new SessionStore(dataDir),
     projectPath: () => '/work/project',
+    sessionTabs: async () => tabs,
     send: (name, payload) => sent.push({ name, payload }),
     now: now ?? (() => time++),
   })
-  return { manager, runs, sent, dataDir }
+  return { manager, runs, sent, dataDir, tabs }
 }
 
 afterEach(() => { vi.useRealTimers() })
@@ -111,7 +113,7 @@ describe('SessionManager', () => {
 
     const { adapter } = fakeAdapter()
     adapter.loadHistory = async () => ({ items: [{ kind: 'userMessage', id: 'u1', text: 'Hi' }], usage })
-    const restarted = new SessionManager({ adapters: { claude: adapter }, store: new SessionStore(dataDir), projectPath: () => '/work/project', send: () => {} })
+    const restarted = new SessionManager({ adapters: { claude: adapter }, store: new SessionStore(dataDir), projectPath: () => '/work/project', sessionTabs: async () => new Set(), send: () => {} })
     const reopened = await restarted.openSession('p1', pointer)
     expect(reopened.view.usage).toEqual({ ...usage, contextWindow: 200_000 })
   })
@@ -185,7 +187,7 @@ describe('SessionManager', () => {
     const lists = [[{ name: 'one', description: '' }], [{ name: 'two', description: '' }]]
     let calls = 0
     adapter.listCommands = async () => lists[Math.min(calls++, 1)]!
-    const manager = new SessionManager({ adapters: { claude: adapter }, store: new SessionStore(await mkdtemp(join(tmpdir(), 'escritoire-sessions-'))), projectPath: () => '/work/project', send: () => {} })
+    const manager = new SessionManager({ adapters: { claude: adapter }, store: new SessionStore(await mkdtemp(join(tmpdir(), 'escritoire-sessions-'))), projectPath: () => '/work/project', sessionTabs: async () => new Set(), send: () => {} })
 
     expect(await manager.listCommands('p1', 'claude')).toEqual(lists[0])
     await Promise.resolve()
@@ -239,7 +241,7 @@ describe('SessionManager', () => {
     const restarted = new SessionManager({
       adapters: { claude: fakeAdapter().adapter },
       store: new SessionStore(dataDir),
-      projectPath: () => '/work/project',
+      projectPath: () => '/work/project', sessionTabs: async () => new Set(),
       send: () => {},
     })
     const reopened = await restarted.openSession('p1', pointer)
@@ -259,7 +261,7 @@ describe('SessionManager', () => {
     const restarted = new SessionManager({
       adapters: { claude: fakeAdapter().adapter },
       store: new SessionStore(dataDir),
-      projectPath: () => '/work/project',
+      projectPath: () => '/work/project', sessionTabs: async () => new Set(),
       send: (_name, payload) => sent.push(payload),
     })
     await restarted.restoreTabs('p1', new Set([pointer.agentSessionId]))
@@ -272,6 +274,19 @@ describe('SessionManager', () => {
   })
 
   it('keeps a closed project’s unread sessions listed', async () => {
+    const { manager, runs, tabs } = await setup()
+    const pointer = await manager.createSession('p1', 'claude')
+    tabs.add(pointer.agentSessionId)
+    await manager.openSession('p1', pointer)
+    manager.sendMessage(pointer, say('Hi'))
+    runs[0]!.emit({ type: 'statusChanged', status: 'idle' })
+
+    await manager.closeProject('p1')
+
+    expect(manager.summaries()).toEqual([{ ...pointer, projectId: 'p1', title: 'Hi', status: 'idle', attention: 'unread' }])
+  })
+
+  it('drops a closed project’s sessions without tabs, as a restart would', async () => {
     const { manager, runs } = await setup()
     const pointer = await manager.createSession('p1', 'claude')
     await manager.openSession('p1', pointer)
@@ -280,7 +295,7 @@ describe('SessionManager', () => {
 
     await manager.closeProject('p1')
 
-    expect(manager.summaries()).toEqual([{ ...pointer, projectId: 'p1', title: 'Hi', status: 'idle', attention: 'unread' }])
+    expect(manager.summaries()).toEqual([])
   })
 
   it('forgets a removed project’s unread sessions and records', async () => {
@@ -328,7 +343,7 @@ describe('SessionManager', () => {
     const restarted = new SessionManager({
       adapters: { claude: fakeAdapter().adapter },
       store: new SessionStore(dataDir),
-      projectPath: () => '/work/project',
+      projectPath: () => '/work/project', sessionTabs: async () => new Set(),
       send: () => {},
     })
     await restarted.restoreTabs('p1', new Set(['session-2']))
@@ -347,7 +362,7 @@ describe('SessionManager', () => {
     await store.put('p1', 'open', record)
     await store.put('p1', 'read', { ...record, title: 'Read', lastSeenAt: 6 })
     await store.put('p1', 'dismissed', { ...record, title: 'Dismissed' })
-    const restarted = new SessionManager({ adapters: { claude: fakeAdapter().adapter }, store, projectPath: () => '/work/project', send: () => {} })
+    const restarted = new SessionManager({ adapters: { claude: fakeAdapter().adapter }, store, projectPath: () => '/work/project', sessionTabs: async () => new Set(), send: () => {} })
 
     await restarted.restoreTabs('p1', new Set(['open', 'read']))
 
@@ -355,8 +370,9 @@ describe('SessionManager', () => {
   })
 
   it('keeps a closed project’s read sessions listed, as not needing the user', async () => {
-    const { manager, runs } = await setup()
+    const { manager, runs, tabs } = await setup()
     const pointer = await manager.createSession('p1', 'claude')
+    tabs.add(pointer.agentSessionId)
     await manager.openSession('p1', pointer)
     manager.setVisible(pointer, true)
     manager.sendMessage(pointer, say('Hi'))
@@ -374,7 +390,7 @@ describe('SessionManager', () => {
     const { adapter } = fakeAdapter()
     let finishLoading = () => {}
     adapter.loadHistory = () => new Promise((resolve) => { finishLoading = () => resolve({ items: [] }) })
-    const manager = new SessionManager({ adapters: { claude: adapter }, store, projectPath: () => '/work/project', send: () => {}, now: () => 100 })
+    const manager = new SessionManager({ adapters: { claude: adapter }, store, projectPath: () => '/work/project', sessionTabs: async () => new Set(), send: () => {}, now: () => 100 })
     const pointer = { agent: 'claude' as const, agentSessionId: 's1' }
     await manager.restoreTabs('p1', new Set(['s1']))
 
@@ -535,7 +551,7 @@ describe('SessionManager', () => {
     const restarted = new SessionManager({
       adapters: { claude: fakeAdapter().adapter },
       store: new SessionStore(dataDir),
-      projectPath: () => '/work/project',
+      projectPath: () => '/work/project', sessionTabs: async () => new Set(),
       send: () => {},
     })
     const reopened = await restarted.openSession('p1', pointer)
@@ -700,7 +716,7 @@ it('does not insert a session whose project closed during history loading', asyn
     await new Promise<void>((resolve) => { finish = resolve })
     return { items: [] }
   }
-  const manager = new SessionManager({ adapters: { claude: adapter }, store: new SessionStore(dataDir), projectPath: () => '/work', send: () => {} })
+  const manager = new SessionManager({ adapters: { claude: adapter }, store: new SessionStore(dataDir), projectPath: () => '/work', sessionTabs: async () => new Set(), send: () => {} })
   const opened = manager.openSession('p', { agent: 'claude', agentSessionId: 'late' })
   const rejected = expect(opened).rejects.toThrow('Closed')
   await loading
