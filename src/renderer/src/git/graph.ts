@@ -36,7 +36,8 @@ export function layoutGraph(commits: { hash: string; parents: string[] }[]): Gra
     // running alongside it until they meet, so the lane is free for reuse. Joining
     // leftwards keeps the main line on the left.
     const awaited = first ? next.findIndex((l) => l?.hash === first) : -1
-    next[lane] = first && (awaited === -1 || awaited > lane) ? { hash: first, colour } : null
+    const continues = first !== undefined && (awaited === -1 || awaited > lane)
+    next[lane] = continues ? { hash: first, colour } : null
     for (const parent of others) {
       if (!next.some((l) => l?.hash === parent)) next[firstFree(next)] = { hash: parent, colour: nextColour++ }
     }
@@ -48,7 +49,8 @@ export function layoutGraph(commits: { hash: string; parents: string[] }[]): Gra
     })
     for (const [i, parent] of commit.parents.entries()) {
       // The first parent continues this lane unless it joined a lane further left.
-      const target = i === 0 && next[lane] ? lane : next.findIndex((l) => l?.hash === parent)
+      // Checked before the other parents took lanes, since one may take the lane this one left.
+      const target = i === 0 && continues ? lane : next.findIndex((l) => l?.hash === parent)
       lines.push({ x1: lane, y1: 0.5, x2: target, y2: 1, colour: i === 0 ? colour : next[target]!.colour })
     }
 

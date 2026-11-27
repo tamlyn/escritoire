@@ -45,6 +45,16 @@ test('starts a branch tip in the first free lane and ends it at a parent another
   ])
 })
 
+test('joins a merge to a first parent awaited to its left when its second parent takes its lane', () => {
+  const graph = layoutGraph([commit('a', 'base'), commit('m', 'base', 'q'), commit('q', 'base'), commit('base')])
+  expect(graph.rows[1]!.lane).toBe(1)
+  expect(graph.rows[1]!.lines).toEqual([
+    { x1: 0, y1: 0, x2: 0, y2: 1, colour: 0 },
+    { x1: 1, y1: 0.5, x2: 0, y2: 1, colour: 1 },
+    { x1: 1, y1: 0.5, x2: 1, y2: 1, colour: 2 },
+  ])
+})
+
 test('reuses a lane once its branch has ended', () => {
   // Two merged branches one after the other: the second takes the first's lane.
   const graph = layoutGraph([
