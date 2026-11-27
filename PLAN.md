@@ -6,22 +6,16 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 
 ## Architecture and project windows
 
-The architecture review rated queue ownership (19) as a strong recommendation. Revisit 19 when queued delivery changes. The shared snapshot handover (20) is worth exploring when working on reconnection. Task 23 establishes the shared project state used by 24.
+Triaged on 27 November 2026, after two architecture reviews. Each brief ends with its finding, and 23 also with a proposed design and open questions, awaiting a decision before implementation. Queue ownership and moving domain rules out of `createApi` have shipped, and the briefs judged not worth doing were deleted.
 
-Briefs 19, 21 and 23 now end with a proposed design and open questions, awaiting a decision before implementation.
+### Back burner
 
-A second review (27 November 2026) led to the settings resolver, `FileDocument` and the screens registry, and left 37 to 40 for later. Do 37 with or after 23, and 40 after 19.
+Each waits for the trigger in its finding.
 
-- [19. Give each session one owner for queued delivery](docs/plans/19-queue-ownership.md)
-- [20. Share the handover from snapshots to live events](docs/plans/20-snapshot-handover.md)
-- [21. Move domain rules out of createApi](docs/plans/21-create-api.md)
-- [22. Unify the cache for agent probes](docs/plans/22-agent-probes.md)
-- [23. Give main ownership of open sessions and terminals](docs/plans/23-open-project-items.md)
-- [24. Support several windows with one project per window](docs/plans/24-project-windows.md)
-- [37. Keep session records apart from loaded sessions](docs/plans/37-session-records.md)
-- [38. Share one refresh policy for change hints](docs/plans/38-live-queries.md)
-- [39. Have main return each file's canonical path](docs/plans/39-canonical-paths.md)
-- [40. Share run lifecycle state between the agent adapters](docs/plans/40-run-state.md)
+- [23. Give main ownership of open sessions and terminals](docs/plans/23-open-project-items.md). Wait until phone-started sessions and terminals cause friction. Steps 1 and 2 alone fix the unread bug for sessions with no tab.
+- [24. Support several windows, each project in one window](docs/plans/24-project-windows.md). A feature to build when wanted. A window may have several projects, but each project belongs to one window, so it doesn't need 23.
+- [37. Keep session records apart from loaded sessions](docs/plans/37-session-records.md). Do it with 23 or 33.
+- [38. Share one refresh policy for change hints](docs/plans/38-live-queries.md). Reduced to not reloading markers and blame on the IDE's own writes, if it shows up in profiling.
 
 ## Remote access
 

@@ -22,3 +22,11 @@ Give the renderer one live-query module keyed by project and query, with the loa
 Type in an editor with blame on and the git panel open. Verify git runs once per debounce window, not once per autosave per view, and that views still update after an agent edits a file.
 
 [Work plan](../../PLAN.md)
+
+## Finding (27 November 2026)
+
+Back burner, reduced to one fix. The editor's change markers and blame aren't raw subscriptions: both debounce by 500 ms ([change-markers.ts](../../src/renderer/src/file/change-markers.ts), [blame.ts](../../src/renderer/src/file/blame.ts)). `useLiveLoad` reloads per event, but @parcel/watcher already batches events, and each load is one directory listing. So the policies differ, but each suits its load, and none is slow in use.
+
+The waste is real but small. The project watcher calls `onAnyChange` before it filters the IDE's own writes ([project-files.ts](../../src/main/project-files.ts)), so every autosave sends `gitChanged`, and each open editor runs `git show HEAD:<path>` and, with blame on, `git blame`. Neither result can change from a working-tree write: markers compare against HEAD, and blame is of the editor's text and already reloads on edit. The git panel does need it (the file's status changes).
+
+If it shows up in profiling, the fix is to say in `gitChanged` whether the git directory changed (`GitWatcher`) and have markers and blame follow only that. A shared live-query module would unify five call sites whose differences are deliberate.

@@ -17,3 +17,12 @@ Do this after or with [23](23-open-project-items.md), which changes where the se
 Mark a turn ended on a loaded session, unload it, restart and close it. Verify it is unread until closed or seen, and read afterwards, through the records interface alone.
 
 [Work plan](../../PLAN.md)
+
+## Finding (27 November 2026)
+
+Back burner. The duplication is confirmed: unread is derived from `lastTurnEndedAt > lastSeenAt` in `summaries`, `restoreTabs` and `closeProject`, and as a stored flag in `UnloadedSession`. `closeSession`'s unloaded branch is the only place that writes the store directly. But it's contained in one file, it's tested and nothing is wrong with it.
+
+It earns its place when one of these happens. With the queue now in `SessionQueue`, `SessionManager` is down to runs, views and records, so the split is easier to see.
+
+- 23 replaces `restoreTabs`' layout-derived set with open items. `restoreTabs` and `closeProject` change anyway, so do this then.
+- 33 (releasing idle sessions) becomes wanted. Unloading a loaded session today means converting it to an `UnloadedSession`, a third copy of the conversion.
