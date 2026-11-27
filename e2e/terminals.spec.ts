@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -23,6 +23,8 @@ test('runs a shell in a terminal tab and restores its scrollback after a restart
   await expect(page.getByRole('tab', { name: 'Terminal' })).toBeVisible()
 
   let screen = page.locator('.xterm-rows:visible')
+  // Input typed before the shell's prompt can be lost while it starts up.
+  await expect(screen).toContainText(/\S/)
   // The terminal takes focus when shown.
   await page.keyboard.type('cd sub && echo "answer $((40 + 2))"\n')
   await expect(screen).toContainText('answer 42')
@@ -99,4 +101,29 @@ test('refits a terminal split into a smaller tabset and follows the system theme
 
   await close()
   await rm(join(project, '..'), { recursive: true, force: true })
+})
+
+test('opens a file from the escritoire command, resolved from a subdirectory with a space in its name', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(join(project, 'sub dir'), { recursive: true })
+  await writeFile(join(project, 'sub dir', 'name with space.txt'), 'found it')
+
+  const { page, close } = await launchApp(join(root, 'data'))
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
+  await page.getByRole('option', { name: `Open ${project}/` }).click()
+  await expect(page.getByText('to open a tab')).toBeVisible()
+  await page.keyboard.press(`${modifier}+t`)
+  await page.getByRole('button', { name: 'New terminal' }).click()
+  await expect(page.getByRole('tab', { name: 'Terminal' })).toBeVisible()
+
+  // Input typed before the shell's prompt can be lost while it starts up.
+  await expect(page.locator('.xterm-rows:visible')).toContainText(/\S/)
+  await page.keyboard.type('cd "sub dir" && escritoire "name with space.txt"\n')
+  await expect(page.getByRole('tab', { name: 'name with space.txt' })).toBeVisible()
+  await expect(page.locator('.cm-content')).toContainText('found it')
+
+  await close()
+  await rm(root, { recursive: true, force: true })
 })

@@ -45,6 +45,7 @@ import { Supervisor } from './supervisor'
 import { ConnectionStore } from './sql/connection-store'
 import { Databases } from './sql/databases'
 import { separatePassword } from './sql/pgpass'
+import { installCli } from './cli/install'
 import { Terminals } from './terminals'
 import { Work } from './work'
 
@@ -420,6 +421,8 @@ void app.whenReady().then(async () => {
     dataDir,
     projectPath: (projectId) => projects.getProject(projectId).path,
     send: (output) => send('screenOutput', output),
+    binDir: await installCli(dataDir),
+    onOpenFile: (projectId, terminalId, path) => clients.openFileFromScreen(terminalId, { projectId, path }),
   })
   const connections = new ConnectionStore(dataDir)
   const databases = new Databases({

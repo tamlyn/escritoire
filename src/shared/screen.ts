@@ -9,3 +9,9 @@ export type ScreenSize = { cols: number; rows: number }
 export type ScreenSnapshot = { data: string; seq: number }
 
 export type ScreenOutput = { screenId: string; data: string; seq: number }
+
+/**
+ * The private escape sequence `OSC <number> ; <absolute path> ST` that the
+ * `escritoire` command prints to ask for a file to be opened in the editor.
+ */
+export const openFileOsc = 5379

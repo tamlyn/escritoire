@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ScreenOutput } from '../shared/screen'
+import { installCli } from './cli/install'
 import { Terminals } from './terminals'
 
 let root: string
 let output: ScreenOutput[]
 let terminals: Terminals
+let opened: { projectId: string; terminalId: string; path: string }[]
 const size = { cols: 80, rows: 24 }
 
 beforeEach(async () => {
@@ -15,7 +17,8 @@ beforeEach(async () => {
   vi.stubEnv('PS1', '$ ')
   root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-terminals-')))
   output = []
-  terminals = newTerminals()
+  opened = []
+  terminals = await newTerminals()
 })
 
 afterEach(async () => {
@@ -24,8 +27,15 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-function newTerminals() {
-  return new Terminals({ dataDir: join(root, 'data'), projectPath: () => root, send: (o) => output.push(o) })
+async function newTerminals() {
+  const dataDir = join(root, 'data')
+  return new Terminals({
+    dataDir,
+    projectPath: () => root,
+    send: (o) => output.push(o),
+    binDir: await installCli(dataDir),
+    onOpenFile: (projectId, terminalId, path) => opened.push({ projectId, terminalId, path }),
+  })
 }
 
 const received = () => output.map((o) => o.data).join('')
@@ -52,7 +62,7 @@ test('saves scrollback and directory when the project closes, and restores them 
   await vi.waitFor(() => expect(received()).toMatch(/\r\nbefore-close/))
   await terminals.closeProject('p')
 
-  terminals = newTerminals()
+  terminals = await newTerminals()
   const restored = await terminals.attach('p', 't', size)
   expect(restored.data).toContain('before-close')
   expect(restored.data).toContain('Restored')
@@ -70,7 +80,7 @@ test('attaching twice at once restores a saved terminal to both', async () => {
   await vi.waitFor(() => expect(received()).toMatch(/\r\nbefore-close/))
   await terminals.closeProject('p')
 
-  terminals = newTerminals()
+  terminals = await newTerminals()
   const snapshots = await Promise.all([terminals.attach('p', 't', size), terminals.attach('p', 't', size)])
   for (const snapshot of snapshots) expect(snapshot.data).toContain('before-close')
 })
@@ -114,4 +124,15 @@ test('closing a tab while its shell starts stops that shell', async () => {
   terminals.write('t', 'echo after-close\r')
   await new Promise((resolve) => setTimeout(resolve, 300))
   expect(received()).not.toContain('after-close')
+})
+
+test('the escritoire command asks for a file to be opened, resolved from the shell\'s directory', async () => {
+  await terminals.attach('p', 't', size)
+  terminals.write('t', 'mkdir "sub dir" && cd "sub dir" && escritoire "a file.txt" && escritoire /abs/b.txt && escritoire; echo "status $?"\r')
+  await vi.waitFor(() => expect(received()).toContain('status 1'))
+  expect(received()).toContain('Usage: escritoire <file>')
+  expect(opened).toEqual([
+    { projectId: 'p', terminalId: 't', path: join(root, 'sub dir', 'a file.txt') },
+    { projectId: 'p', terminalId: 't', path: '/abs/b.txt' },
+  ])
 })

@@ -8,6 +8,7 @@ import { PhoneWorkspace } from './phone/PhoneWorkspace'
 import { ActionPalette } from './ActionPalette'
 import { useCommand } from './commands'
 import { FilePalette } from './FilePalette'
+import { openablePath } from './files'
 import { ProjectMenu } from './ProjectMenu'
 import { ProjectTiles } from './ProjectTiles'
 import { type PendingSession, ProjectWorkspace, type ProjectWorkspaceHandle } from './ProjectWorkspace'
@@ -53,6 +54,11 @@ export function App() {
   }, [activeProjectId])
 
   useEffect(() => subscribe('focusSession', goToSession), [goToSession])
+  useEffect(() => subscribe('openFile', ({ projectId, path }) => {
+    if (projectId !== activeProjectId) return
+    const project = state?.projects.find((p) => p.id === projectId)
+    if (project) void openablePath(projectId, project.path, path).then((openable) => workspaceRef.current?.openFile(openable))
+  }), [activeProjectId, state])
   useEffect(() => followNotifications(goToSession), [goToSession])
 
   const clearPendingSession = useCallback(() => {

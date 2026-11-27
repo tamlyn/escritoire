@@ -2,7 +2,7 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 // CommonJS without detectable named exports.
 import xtermHeadless from '@xterm/headless'
 import { type IPty, spawn } from 'node-pty'
-import type { ScreenSize, ScreenSnapshot } from '../shared/screen'
+import { openFileOsc, type ScreenSize, type ScreenSnapshot } from '../shared/screen'
 
 const { Terminal } = xtermHeadless
 
@@ -22,6 +22,8 @@ type PtyExit = { exitCode: number; signal?: number }
  */
 export class PtyScreen {
   attached = false
+  /** Called with the absolute path of a file the process asks to have opened. */
+  onOpenFile: ((path: string) => void) | null = null
   private pty: IPty | null = null
   private paused: IPty | null = null
   private readonly terminal: InstanceType<typeof Terminal>
@@ -36,6 +38,11 @@ export class PtyScreen {
   ) {
     this.terminal = new Terminal({ ...size, scrollback: scrollbackLines, allowProposedApi: true })
     this.terminal.loadAddon(this.serializer)
+    // Asks for nothing but a file to be opened, so any program may print it.
+    this.terminal.parser.registerOscHandler(openFileOsc, (path) => {
+      if (path.startsWith('/')) this.onOpenFile?.(path)
+      return true
+    })
   }
 
   get running(): boolean {
@@ -51,13 +58,13 @@ export class PtyScreen {
    * Runs `file` under a new pty and returns its process id. `onExit` isn't
    * called for a pty that was killed, nor once the screen is disposed.
    */
-  spawn(file: string, args: string[], cwd: string, onData: (data: string) => void, onExit: (exit: PtyExit) => void): number {
+  spawn(file: string, args: string[], cwd: string, onData: (data: string) => void, onExit: (exit: PtyExit) => void, env: Record<string, string> = {}): number {
     const pty = spawn(file, args, {
       ...this.size,
       cwd,
       name: 'xterm-256color',
       // The process environment is already the login shell's (see shell-env.ts).
-      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' } as Record<string, string>,
+      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...env } as Record<string, string>,
     })
     pty.onData((data) => {
       if (this.disposed) return

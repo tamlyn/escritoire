@@ -308,4 +308,25 @@ describe('screens', () => {
 
     expect(calls).toEqual(['attach t1 120'])
   })
+
+  it('sends a request to open a file to the client that last typed, else one showing the screen', async () => {
+    const desktop = connect()
+    const phone = connect(false)
+    const request = { projectId: 'a', path: '/a/f.txt' }
+    await clients.attachScreen(desktop.client, host, 'a', 't1', desktopSize)
+    await clients.attachScreen(phone.client, host, 'a', 't1', phoneSize)
+    clients.writeScreen(phone.client, 't1', 'escritoire f.txt\r')
+
+    clients.openFileFromScreen('t1', request)
+    expect(phone.received).toEqual([{ name: 'openFile', payload: request }])
+    expect(desktop.received).toEqual([])
+
+    clients.disconnect(phone.client)
+    clients.openFileFromScreen('t1', request)
+    expect(desktop.received).toEqual([{ name: 'openFile', payload: request }])
+
+    clients.detachScreen(desktop.client, 't1')
+    clients.openFileFromScreen('t1', request)
+    expect(desktop.received).toHaveLength(1)
+  })
 })

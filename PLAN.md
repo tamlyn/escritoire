@@ -7,7 +7,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 ## Terminals, processes and Git
 
 - [14. Start and control supervised commands](docs/plans/14-process-workflow.md)
-- [15. Open a file in Escritoire from the terminal](docs/plans/15-terminal-open-file.md)
 - [16. Investigate Unicode in the terminal](docs/plans/16-terminal-unicode.md)
 - [17. Reduce the width of the Git history graph](docs/plans/17-git-graph.md)
 

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { readlink } from 'node:fs/promises'
 import { userInfo } from 'node:os'
+import { delimiter } from 'node:path'
 import { promisify } from 'node:util'
 import type { ScreenOutput, ScreenSize, ScreenSnapshot } from '../shared/screen'
 import { deleteJson, projectJsonPath, readJson, writeJson } from './json-file'
@@ -14,6 +15,10 @@ type TerminalsOptions = {
   dataDir: string
   projectPath: (projectId: string) => string
   send: (output: ScreenOutput) => void
+  /** Holds the `escritoire` command, which terminals (not processes or agents) get on their PATH. */
+  binDir: string
+  /** A program in the terminal asked for the file to be opened. */
+  onOpenFile: (projectId: string, terminalId: string, path: string) => void
 }
 
 /**
@@ -44,9 +49,14 @@ export class Terminals {
     if (!starting) {
       starting = (async () => {
         const saved = await this.takeSaved(projectId, terminalId)
-        const terminal = new ShellTerminal(projectId, size, saved?.scrollback, (data, seq) =>
-          this.options.send({ screenId: terminalId, data, seq }),
+        const terminal = new ShellTerminal(
+          projectId,
+          size,
+          saved?.scrollback,
+          (data, seq) => this.options.send({ screenId: terminalId, data, seq }),
+          this.options.binDir,
         )
+        terminal.screen.onOpenFile = (path) => this.options.onOpenFile(projectId, terminalId, path)
         terminal.start(saved?.cwd ?? this.options.projectPath(projectId))
         this.terminals.set(terminalId, terminal)
         return terminal
@@ -161,6 +171,7 @@ class ShellTerminal {
     size: ScreenSize,
     restoredScrollback: string | undefined,
     onOutput: (data: string, seq: number) => void,
+    private readonly binDir: string,
   ) {
     this.screen = new PtyScreen(size, onOutput)
     if (restoredScrollback) {
@@ -171,9 +182,10 @@ class ShellTerminal {
 
   start(cwd: string): void {
     const shell = process.env.SHELL || userInfo().shell || '/bin/sh'
+    const path = [this.binDir, process.env.PATH].filter(Boolean).join(delimiter)
     this.screen.spawn(shell, [], cwd, () => {}, () => {
       this.screen.write(notice('Shell exited. Press any key to start a new one.'))
-    })
+    }, { PATH: path })
   }
 
   async save(fallbackCwd: string): Promise<SavedTerminal> {

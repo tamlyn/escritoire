@@ -61,6 +61,8 @@ export class Clients {
   private readonly clients = new Set<Client>()
   /** The size each attached screen was last given. */
   private readonly screenSizes = new Map<string, ScreenSize>()
+  /** The client that last attached to, typed in or resized each screen. */
+  private readonly screenOwners = new Map<string, Client>()
   private present = true
 
   constructor(private readonly deps: ClientsDeps) {}
@@ -188,6 +190,7 @@ export class Clients {
     client.screens.set(screenId, { host, projectId, size })
     const given = (shared && this.screenSizes.get(screenId)) || size
     this.screenSizes.set(screenId, given)
+    if (!shared) this.screenOwners.set(screenId, client)
     return host.attach(projectId, screenId, given)
   }
 
@@ -195,6 +198,7 @@ export class Clients {
     const attachment = client.screens.get(screenId)
     if (!attachment) return
     client.screens.delete(screenId)
+    if (this.screenOwners.get(screenId) === client) this.screenOwners.delete(screenId)
     const [remaining] = this.attachedClients(screenId)
     if (remaining) {
       // Fits the screen back to a client still showing it, rather than one that's gone.
@@ -213,6 +217,7 @@ export class Clients {
   writeScreen(client: Client, screenId: string, data: string): void {
     const attachment = client.screens.get(screenId)
     if (!attachment) return
+    this.screenOwners.set(screenId, client)
     if (!sameSize(attachment.size, this.screenSizes.get(screenId))) this.resizeScreen(client, screenId, attachment.size)
     attachment.host.write(attachment.projectId, screenId, data)
   }
@@ -220,6 +225,7 @@ export class Clients {
   resizeScreen(client: Client, screenId: string, size: ScreenSize): void {
     const attachment = client.screens.get(screenId)
     if (!attachment) return
+    this.screenOwners.set(screenId, client)
     attachment.size = size
     this.screenSizes.set(screenId, size)
     attachment.host.resize(attachment.projectId, screenId, size)
@@ -229,6 +235,17 @@ export class Clients {
   screenClosed(screenId: string): void {
     for (const client of this.clients) client.screens.delete(screenId)
     this.screenSizes.delete(screenId)
+    this.screenOwners.delete(screenId)
+  }
+
+  /**
+   * Sends a request from a program in the screen to the client the user is
+   * most likely at, which is the one that last typed in it. Nobody is shown
+   * it if no client has the screen open.
+   */
+  openFileFromScreen(screenId: string, payload: Events['openFile']): void {
+    const client = this.screenOwners.get(screenId) ?? this.attachedClients(screenId)[0]
+    client?.send('openFile', payload)
   }
 
   private updateVisibility(pointer: SessionPointer): void {

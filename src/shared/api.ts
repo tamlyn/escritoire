@@ -275,6 +275,8 @@ export type Events = {
   filesChanged: FilesChanged
   /** Terminals and processes, keyed by terminal or process id. */
   screenOutput: ScreenOutput
+  /** A program in a terminal, usually the `escritoire` command, asked for a file to be opened. `path` is absolute. */
+  openFile: { projectId: string; path: string }
   /** Every project's processes, whenever one changes. */
   processesChanged: ProcessInfo[]
   /** A watched project's files or git state may have changed: a hint to ask again. */
@@ -292,6 +294,7 @@ const eventNameSet: Record<keyof Events, true> = {
   sessionClosed: true,
   filesChanged: true,
   screenOutput: true,
+  openFile: true,
   processesChanged: true,
   gitChanged: true,
   stateChanged: true,

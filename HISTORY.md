@@ -223,6 +223,7 @@ Learnings from The Running Man carried over:
 - Ordinary interactive terminals, as tabs, opened in a project's directory.
 - Closing a terminal tab or its project stops the shell; switching projects leaves it running. This provides explicit resource release without automatic terminal reaping.
 - On project close or normal app quit, save terminal scrollback and working directory for tabs that will be restored. Reopening starts a fresh shell with the old scrollback above a visible "restored" marker. Shell variables, activated virtualenvs and running jobs are not restored.
+- **`escritoire <file>` opens a file in the editor** from a terminal tab, resolving a relative path from the shell's working directory. Terminals (not processes or agents) get a directory with the command on their PATH, written into the app data directory at startup. It is a shell script that prints a private escape sequence (`openFileOsc`) carrying the absolute path, so it needs no network or token and works anywhere the terminal's output reaches main. Main's screen for the terminal picks the sequence up and sends an `openFile` event to the client that last typed in or resized the screen, or else one showing it. The sequence can only open a file, so any program that prints it may; opening has no side effects. A `path:line` form isn't supported.
 
 ### SQL
 
