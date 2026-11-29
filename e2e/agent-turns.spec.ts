@@ -194,9 +194,12 @@ test('sends the answer to a question back to the agent', () =>
   withSession(async ({ page }) => {
     await send(page, 'question')
     await expect(page.getByText('Which colour?')).toBeVisible()
+    await expect(page.getByText('Cooler, but clashes with the header.')).toBeVisible()
     await page.getByText('Blue', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Answer' })).toBeDisabled()
+    await page.getByLabel('Other answer').nth(1).fill('Medium')
     await page.getByRole('button', { name: 'Answer' }).click()
-    await expect(page.getByText('Answer: Blue')).toBeVisible()
+    await expect(page.getByText('Answer: Blue; Medium')).toBeVisible()
     await expect(page.getByText('Which colour?')).toBeHidden()
   }))
 

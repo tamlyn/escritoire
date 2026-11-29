@@ -1,19 +1,13 @@
-import { useState } from 'react'
+import { CheckIcon } from 'lucide-react'
+import { Fragment, useState } from 'react'
 import {
   Confirmation,
   ConfirmationAction,
   ConfirmationActions,
   ConfirmationTitle,
 } from '@/components/ai-elements/confirmation'
-import {
-  Question as QuestionForm,
-  QuestionInput,
-  QuestionOption,
-  QuestionOptions,
-  QuestionPrompt,
-  type QuestionValue,
-} from '@/components/ai-elements/question'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import type { PendingRequest, Question, QuestionAnswers, SessionPointer } from '../../../shared/agent'
 import { api } from '../api'
 import { ToolBody } from './Transcript'
@@ -59,7 +53,14 @@ export function Requests({
   )
 }
 
-const emptyValue: QuestionValue = { selectedValues: [], text: '' }
+type Choice = { selected: string[]; other: string }
+
+const noChoice: Choice = { selected: [], other: '' }
+
+function answerFor(choice: Choice): string {
+  const other = choice.other.trim()
+  return [...choice.selected, ...(other ? [other] : [])].join(', ')
+}
 
 /** Claude can ask several questions at once and takes all the answers together. */
 function Questions({
@@ -69,50 +70,151 @@ function Questions({
   questions: Question[]
   onAnswer: (answers: QuestionAnswers | null) => void
 }) {
-  const [values, setValues] = useState<Record<string, QuestionValue>>({})
+  const [choices, setChoices] = useState<Record<string, Choice>>({})
+  const complete = questions.every((q) => answerFor(choices[q.question] ?? noChoice) !== '')
 
-  function answerFor(question: Question): string {
-    const value = values[question.question] ?? emptyValue
-    const text = value.text.trim()
-    return [...value.selectedValues, ...(text ? [text] : [])].join(', ')
+  function submit() {
+    if (!complete) return
+    onAnswer(
+      Object.fromEntries(questions.map((q) => [q.question, answerFor(choices[q.question] ?? noChoice)])),
+    )
   }
 
-  const complete = questions.every((q) => answerFor(q) !== '')
-
   return (
-    <div className="flex flex-col gap-2">
-      {questions.map((question) => (
-        <QuestionForm
-          key={question.question}
-          selectionMode={question.multiSelect ? 'multiple' : 'single'}
-          value={values[question.question] ?? emptyValue}
-          onValueChange={(value) => setValues({ ...values, [question.question]: value })}
-        >
-          <QuestionPrompt>{question.question}</QuestionPrompt>
-          <QuestionOptions>
-            {question.options.map((option) => (
-              <QuestionOption key={option.label} value={option.label} title={option.description}>
-                {option.label}
-              </QuestionOption>
-            ))}
-          </QuestionOptions>
-          <QuestionInput placeholder="Other…" className="min-h-9" rows={1} />
-        </QuestionForm>
-      ))}
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={() => onAnswer(null)}>
+    <div className="bg-card text-card-foreground flex flex-col rounded-lg border text-sm">
+      {/* The card sits outside the transcript's scroller, so it scrolls itself rather than push the composer off screen. */}
+      <div className="max-h-[50dvh] overflow-y-auto overscroll-contain">
+        {questions.map((question, index) => (
+          <Fragment key={question.question}>
+            {index > 0 && <hr className="mx-4" />}
+            <QuestionField
+              question={question}
+              choice={choices[question.question] ?? noChoice}
+              onChange={(choice) => setChoices((current) => ({ ...current, [question.question]: choice }))}
+              onSubmit={submit}
+            />
+          </Fragment>
+        ))}
+      </div>
+      <div className="flex justify-end gap-2 border-t px-4 py-2">
+        <Button variant="ghost" size="sm" onClick={() => onAnswer(null)}>
           Dismiss
         </Button>
-        <Button
-          size="sm"
-          disabled={!complete}
-          onClick={() =>
-            onAnswer(Object.fromEntries(questions.map((q) => [q.question, answerFor(q)])))
-          }
-        >
+        <Button size="sm" disabled={!complete} onClick={submit}>
           Answer
         </Button>
       </div>
     </div>
+  )
+}
+
+/**
+ * A single-select question takes one option or the user's own answer; picking
+ * either clears the other. A multi-select one takes any of them together.
+ */
+function QuestionField({
+  question,
+  choice,
+  onChange,
+  onSubmit,
+}: {
+  question: Question
+  choice: Choice
+  onChange: (choice: Choice) => void
+  onSubmit: () => void
+}) {
+  const multiple = question.multiSelect
+
+  function toggle(label: string) {
+    const selected = choice.selected.includes(label)
+    if (multiple) {
+      onChange({
+        ...choice,
+        selected: selected ? choice.selected.filter((l) => l !== label) : [...choice.selected, label],
+      })
+    } else {
+      onChange({ selected: selected ? [] : [label], other: '' })
+    }
+  }
+
+  function setOther(other: string) {
+    onChange({ selected: multiple || other === '' ? choice.selected : [], other })
+  }
+
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2 px-4 pt-3 pb-2">
+      <legend className="contents">
+        <span className="flex flex-col gap-0.5">
+          {question.header && (
+            <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+              {question.header}
+            </span>
+          )}
+          <span className="text-foreground font-medium">{question.question}</span>
+        </span>
+      </legend>
+      <div role={multiple ? 'group' : 'radiogroup'} className="-mx-2 flex flex-col">
+        {question.options.map((option) => {
+          const checked = choice.selected.includes(option.label)
+          return (
+            <button
+              key={option.label}
+              type="button"
+              role={multiple ? 'checkbox' : 'radio'}
+              aria-checked={checked}
+              onClick={() => toggle(option.label)}
+              className={cn(
+                'hover:bg-muted flex items-start gap-2.5 rounded-md px-2 py-1.5 text-left',
+                checked && 'bg-muted',
+              )}
+            >
+              <Indicator checked={checked} multiple={multiple} />
+              <span className="flex min-w-0 flex-col">
+                <span>{option.label}</span>
+                {option.description && (
+                  <span className="text-muted-foreground text-xs">{option.description}</span>
+                )}
+              </span>
+            </button>
+          )
+        })}
+        <label
+          className={cn(
+            'hover:bg-muted flex items-start gap-2.5 rounded-md px-2 py-1.5',
+            choice.other.trim() && 'bg-muted',
+          )}
+        >
+          <Indicator checked={choice.other.trim() !== ''} multiple={multiple} />
+          <input
+            value={choice.other}
+            onChange={(event) => setOther(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                onSubmit()
+              }
+            }}
+            placeholder="Other…"
+            aria-label="Other answer"
+            className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent outline-none"
+          />
+        </label>
+      </div>
+    </fieldset>
+  )
+}
+
+function Indicator({ checked, multiple }: { checked: boolean; multiple: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'mt-0.5 flex size-4 shrink-0 items-center justify-center border',
+        multiple ? 'rounded-[4px]' : 'rounded-full',
+        checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input',
+      )}
+    >
+      {checked && (multiple ? <CheckIcon className="size-3" /> : <span className="size-1.5 rounded-full bg-current" />)}
+    </span>
   )
 }

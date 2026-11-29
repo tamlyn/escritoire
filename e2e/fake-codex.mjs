@@ -114,10 +114,19 @@ async function play(turn, text) {
   } else if (script === 'question') {
     const result = await ask('item/tool/requestUserInput', {
       threadId: turn.threadId,
-      questions: [{ id: 'colour', header: 'Colour', question: 'Which colour?', options: [{ label: 'Red' }, { label: 'Blue' }] }],
+      questions: [
+        {
+          id: 'colour', header: 'Colour', question: 'Which colour?',
+          options: [
+            { label: 'Red (Recommended)', description: 'Matches the existing palette.' },
+            { label: 'Blue', description: 'Cooler, but clashes with the header.' },
+          ],
+        },
+        { id: 'size', header: 'Size', question: 'How big?', options: [{ label: 'Small' }, { label: 'Large' }] },
+      ],
     })
     if (turn.finished) return
-    reply(turn, `Answer: ${result.answers.colour.answers[0]}`)
+    reply(turn, `Answer: ${result.answers.colour.answers[0]}; ${result.answers.size.answers[0]}`)
   } else if (!turn.finished) {
     reply(turn, `Reply to: ${text}`)
   }
