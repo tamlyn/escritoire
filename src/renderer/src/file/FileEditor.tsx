@@ -1,5 +1,5 @@
 import { acceptCompletion } from '@codemirror/autocomplete'
-import { indentWithTab } from '@codemirror/commands'
+import { deleteLine, indentWithTab } from '@codemirror/commands'
 import { Annotation, Compartment, EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
@@ -21,6 +21,7 @@ import { changeMarkers } from './change-markers'
 import { changeFromDisk, editorTheme, loadLanguage } from './editor'
 import { FileDocument } from './file-document'
 import { findPanel } from './find-panel'
+import { openLinksOnClick } from './links'
 import { followReveals } from './reveal'
 import { runGutter, setRunningTasks } from './run-gutter'
 
@@ -145,10 +146,15 @@ export function Editor({
         onRunTask && isTaskFile(baseName(path)) ? runGutter(baseName(path), (name) => onRunTaskRef.current?.(name)) : [],
         basicSetup,
         EditorView.lineWrapping,
-        Prec.high(keymap.of([{
-          ...indentWithTab,
-          run: (view) => acceptCompletion(view) || indentWithTab.run!(view),
-        }])),
+        Prec.high(keymap.of([
+          {
+            ...indentWithTab,
+            run: (view) => acceptCompletion(view) || indentWithTab.run!(view),
+          },
+          // As in JetBrains IDEs. macOS only: Ctrl+Backspace elsewhere deletes a word.
+          { mac: 'Cmd-Backspace', run: deleteLine },
+        ])),
+        openLinksOnClick(),
         findPanel(),
         // The app's shortcuts before the editor's keymap, which on Linux folds code on Ctrl+Shift+[.
         Prec.highest(EditorView.domEventHandlers({ keydown: runCommandKey })),

@@ -67,6 +67,15 @@ describe('ProjectStore', () => {
     await expect(store.openProject(join(root, 'missing'))).rejects.toThrow()
   })
 
+  it('creates a directory and opens it, but never one that exists or lacks a parent', async () => {
+    const store = await ProjectStore.load(dataDir)
+    const state = await store.createProject(join(root, 'gamma'))
+
+    expect(state.projects).toEqual([expect.objectContaining({ path: join(root, 'gamma'), isOpen: true })])
+    await expect(store.createProject(alpha)).rejects.toThrow()
+    await expect(store.createProject(join(root, 'missing', 'delta'))).rejects.toThrow()
+  })
+
   it('activates the most recent open project when the active one is closed', async () => {
     const store = await ProjectStore.load(dataDir)
     const a = (await store.openProject(alpha)).activeProjectId!

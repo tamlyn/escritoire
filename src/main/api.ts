@@ -54,6 +54,7 @@ export function createApi(client: Client, { clients, remote, push, projects, ses
   return {
     getState: async () => clients.state(client, projects.getState()),
     openProject: (path) => activate(() => projects.openProject(path)),
+    createProject: (path) => activate(() => projects.createProject(path)),
     activateProject: (id) => activate(() => projects.activateProject(id)),
     closeProject: async (id) => clients.projectsChanged(await lifecycle.close(id), client),
     removeProject: async (id) => clients.projectsChanged(await lifecycle.remove(id), client),

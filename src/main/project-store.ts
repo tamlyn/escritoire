@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { realpath, stat } from 'node:fs/promises'
+import { mkdir, realpath, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { AppState, Project } from '../shared/api'
 import { deleteJson, projectJsonPath, readJson, writeJson } from './json-file'
@@ -38,6 +38,12 @@ export class ProjectStore {
       this.state.projects.push(project)
     }
     return this.activateProject(project.id)
+  }
+
+  /** Makes the directory, whose parent must exist, and opens it as a project. */
+  async createProject(inputPath: string): Promise<AppState> {
+    await mkdir(expandHome(inputPath.trim()))
+    return this.openProject(inputPath)
   }
 
   async activateProject(id: string): Promise<AppState> {

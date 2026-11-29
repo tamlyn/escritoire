@@ -49,6 +49,8 @@ export type Api = {
   getState(): Promise<AppState>
   /** Adds the directory as a project if it isn't one already, then activates it. */
   openProject(path: string): Promise<AppState>
+  /** Makes a new directory, whose parent must exist, then opens it as a project. */
+  createProject(path: string): Promise<AppState>
   activateProject(id: string): Promise<AppState>
   /** Releases the project's runtime but keeps its layout for reopening. */
   closeProject(id: string): Promise<AppState>
@@ -186,6 +188,7 @@ export type Api = {
 const apiMethodSet: Record<keyof Api, true> = {
   getState: true,
   openProject: true,
+  createProject: true,
   activateProject: true,
   closeProject: true,
   removeProject: true,

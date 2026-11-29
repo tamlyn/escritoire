@@ -136,6 +136,7 @@ export function App() {
           onOpenFolder={openFolder}
           folderError={folderError}
           onOpenPath={(path) => api.openProject(path).then(setState)}
+          onCreatePath={(path) => api.createProject(path).then(setState)}
           onActivate={activateProject}
           onClose={closeProject}
           onRemove={(id) => void api.removeProject(id).then(setState)}

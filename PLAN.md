@@ -4,6 +4,14 @@ The sequence covers everyday session and editor work before changes that affect 
 
 Each link opens a task brief with its scope and a way to check the outcome. Investigations can finish with a documented finding. Discuss substantial architecture choices before implementation. When a feature ships, move its requirements to [HISTORY.md](HISTORY.md) and update this index.
 
+## Feature requests
+
+- Send a first message to Claude, cancel it, try to edit it: "Couldn't find that message in Claude Code's transcript."
+
+## Ideas
+- Show open file tabs on Mobile (or was there a reason this was not straightforward?)
+- Maybe add auto compaction on cache expiry?
+
 ## Architecture and project windows
 
 Triaged on 27 November 2026, after two architecture reviews. Each brief ends with its finding, and 23 also with a proposed design and open questions, awaiting a decision before implementation. Queue ownership and moving domain rules out of `createApi` have shipped, and the briefs judged not worth doing were deleted.
@@ -44,11 +52,6 @@ Unscheduled ideas and investigations. Each starts from a concrete workflow or ob
 - [35. Explore the need for a container tab](docs/plans/35-container-tab.md)
 - [36. Consider Docker Compose in the supervisor](docs/plans/36-compose.md)
 
-### Mobile
-- editing markdown files is very laggy, even after
-- show open file tabs?
-
-- add auto compaction on cache expiry?
 
 ## Non-functional requirements
 

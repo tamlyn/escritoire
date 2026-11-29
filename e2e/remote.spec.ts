@@ -103,6 +103,14 @@ test('a phone drives a session from its own layout', async () => {
   // The search box opens a folder, as a phone has no folder picker.
   await expect(phone.getByPlaceholder('Filter projects, or type a path…')).toBeVisible()
   await expect(phone.getByRole('option', { name: /Open folder/ })).toHaveCount(0)
+  // With no Tab key, a folder's own button fills it in to carry on typing.
+  const search = phone.getByPlaceholder('Filter projects, or type a path…')
+  await search.fill(`${root}/al`)
+  await phone.getByRole('button', { name: `Complete ${root}/alpha` }).click()
+  await expect(search).toHaveValue(`${root}/alpha/`)
+  // Without opening the folder.
+  await expect(phone.getByRole('option', { name: `Open ${root}/alpha/` })).toBeVisible()
+  await search.fill('')
   await phone.keyboard.press('Escape')
   await expect(phone.locator('[data-workspace]')).toHaveCount(0)
 

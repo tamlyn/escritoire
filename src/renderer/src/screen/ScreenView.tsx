@@ -1,12 +1,13 @@
 import '@xterm/xterm/css/xterm.css'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import { type ITheme, Terminal } from '@xterm/xterm'
 import { type RefObject, useEffect, useRef } from 'react'
 import type { ScreenOutput, ScreenSize, ScreenSnapshot } from '../../../shared/screen'
 import { subscribe } from '../api'
 import { isCommandKey } from '../commands'
-import { isMac } from '../shortcuts'
+import { hasModifier, isMac } from '../shortcuts'
 import { codeFontSize, codeLineHeight } from '../lib/code-font'
 
 export type ScreenConnection = {
@@ -65,12 +66,15 @@ export function ScreenView({ screenId, connection, autoFocus = false, terminalRe
       scrollback: 5000,
       allowProposedApi: true,
       theme: themeFrom(container),
+      // Hyperlinks a program prints with OSC 8.
+      linkHandler: { activate: openLink, allowNonHttpProtocols: false },
     })
     // The app's shortcuts are Ctrl ones on Linux, and plain Ctrl+W, Ctrl+B and the
     // like are the shell's, so only Ctrl+Shift ones leave the terminal. ⌘ never reaches the shell.
     terminal.attachCustomKeyEventHandler((event) => !(isCommandKey(event) && (isMac || event.shiftKey)))
     const fitAddon = new FitAddon()
     terminal.loadAddon(fitAddon)
+    terminal.loadAddon(new WebLinksAddon(openLink))
     // Matches the version of main's screen, which the snapshot was laid out with.
     terminal.loadAddon(new Unicode11Addon())
     terminal.unicode.activeVersion = '11'
@@ -148,6 +152,11 @@ export function ScreenView({ screenId, connection, autoFocus = false, terminalRe
       <div ref={containerRef} className="h-full overflow-clip" />
     </div>
   )
+}
+
+/** ⌘-click (Ctrl-click elsewhere), so a plain click can still select text. Main sends new windows to the default browser. */
+function openLink(event: MouseEvent, url: string) {
+  if (hasModifier(event)) window.open(url, '_blank')
 }
 
 /** xterm's line height is a multiple of the font's own, so it's derived from that to come out at `codeLineHeight`. */

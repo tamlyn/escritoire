@@ -1,4 +1,4 @@
-import { ChevronsUpDownIcon, FolderIcon, FolderOpenIcon, FoldersIcon } from 'lucide-react'
+import { ArrowUpLeftIcon, ChevronsUpDownIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FoldersIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { SessionSummary } from '../../shared/agent'
 import type { AppState, Project } from '../../shared/api'
@@ -33,6 +33,8 @@ type Props = {
   /** Why the folder picked with `onOpenFolder` couldn't be opened, shown when the menu next opens. */
   folderError: string | null
   onOpenPath: (path: string) => Promise<void>
+  /** Makes the typed folder, which doesn't exist yet, and opens it. */
+  onCreatePath: (path: string) => Promise<void>
   onActivate: (projectId: string) => void
   onClose: (projectId: string) => void
   onRemove: (projectId: string) => void
@@ -65,11 +67,13 @@ export function ProjectMenu(props: Props) {
   const [pushFailed, setPushFailed] = useState(false)
 
   const isPath = query.startsWith('/') || query.startsWith('~')
-  const completions = useDirectoryCompletions(isPath ? query : null)
+  const { completions, completedPath } = useDirectoryCompletions(isPath ? query : null)
   const matches = query && !isPath ? findProjects(query) : null
   const openValue = query.endsWith('/') ? query.slice(0, -1) : null
   const folders = completions.filter((path) => path !== openValue)
-  const pathValues = [...(openValue === null ? [] : [openValue]), ...folders]
+  // Only once the completions are for what's typed, or an existing folder would be offered for creation while they load.
+  const createValue = openValue === null && completedPath === query && !completions.includes(query) ? `create:${query}` : null
+  const pathValues = [...(openValue === null ? [] : [openValue]), ...folders, ...(createValue === null ? [] : [createValue])]
   // cmdk keeps a removed item's value when several items disappear in one render.
   const selected = isPath && !pathValues.includes(highlighted) ? (pathValues[0] ?? '') : highlighted
   const highlightedProject = state.projects.find((p) => projectValue(p) === selected)
@@ -94,9 +98,9 @@ export function ProjectMenu(props: Props) {
     })
   }
 
-  async function openPath(path: string) {
+  async function openPath(path: string, open = props.onOpenPath) {
     try {
-      await props.onOpenPath(path)
+      await open(path)
       onOpenChange(false)
     } catch (e) {
       setError(errorMessage(e))
@@ -198,9 +202,32 @@ export function ProjectMenu(props: Props) {
                   {folders.map((path) => (
                     <CommandItem key={path} value={path} onSelect={() => void openPath(path)}>
                       <FolderIcon />
-                      {path}
+                      <span className="min-w-0 truncate">{path}</span>
+                      {compact && (
+                        // A phone has no Tab key: this fills in the folder to carry on typing, as a search app's suggestions do.
+                        <button
+                          type="button"
+                          aria-label={`Complete ${path}`}
+                          // Keeps focus, and so the keyboard, in the search box.
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            props.onQueryChange(`${path}/`)
+                            setError(null)
+                          }}
+                          className="-my-1.5 -mr-2.5 ml-auto flex size-11 shrink-0 items-center justify-center"
+                        >
+                          <ArrowUpLeftIcon />
+                        </button>
+                      )}
                     </CommandItem>
                   ))}
+                  {createValue !== null && (
+                    <CommandItem value={createValue} onSelect={() => void openPath(query, props.onCreatePath)}>
+                      <FolderPlusIcon />
+                      Create folder {query}
+                    </CommandItem>
+                  )}
                 </CommandGroup>
               ) : matches ? (
                 <>
@@ -266,7 +293,7 @@ export function ProjectMenu(props: Props) {
               {isPath ? (
                 <>
                   <Hint keys={['Tab']}>Complete</Hint>
-                  <Hint keys={['↵']}>Open</Hint>
+                  <Hint keys={['↵']}>{selected === createValue ? 'Create' : 'Open'}</Hint>
                 </>
               ) : highlightedProject ? (
                 <>
@@ -333,17 +360,18 @@ function useHomeDirectory(): string | null {
   return home
 }
 
-function useDirectoryCompletions(partialPath: string | null): string[] {
-  const [completions, setCompletions] = useState<string[]>([])
+/** The folders matching `partialPath`, and the path they were completed for, which lags behind while they load. */
+function useDirectoryCompletions(partialPath: string | null): { completions: string[]; completedPath: string | null } {
+  const [result, setResult] = useState<{ completions: string[]; completedPath: string | null }>({ completions: [], completedPath: null })
   useEffect(() => {
     if (partialPath === null) return
     let cancelled = false
-    void api.completeDirectory(partialPath).then((result) => {
-      if (!cancelled) setCompletions(result)
+    void api.completeDirectory(partialPath).then((completions) => {
+      if (!cancelled) setResult({ completions, completedPath: partialPath })
     })
     return () => {
       cancelled = true
     }
   }, [partialPath])
-  return partialPath === null ? [] : completions
+  return partialPath === null ? { completions: [], completedPath: null } : result
 }

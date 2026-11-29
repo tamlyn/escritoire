@@ -243,7 +243,7 @@ export function Composer({
       <div
         onDragOver={imageInput.onDragOver}
         onDrop={imageInput.onDrop}
-        className="flex flex-col border-t pt-1.5"
+        className="flex flex-col border-t pt-1.5 dark:border-foreground/20"
       >
         {failed.map((input, index) => (
           <div key={index} className="text-ui flex items-center gap-2 py-1">

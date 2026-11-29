@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -59,10 +59,31 @@ test('completes the path still listed after typing narrows the completions', asy
   await expect(page.getByRole('option', { name: `${root}/hardware` })).toHaveAttribute('aria-selected', 'true')
 
   await input.fill(`${root}/hm`)
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(page.getByRole('option')).toHaveText([`${root}/hmrc`, `Create folder ${root}/hm`])
   await expect(page.getByRole('option', { name: `${root}/hmrc` })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Tab')
   await expect(input).toHaveValue(`${root}/hmrc/`)
+
+  await close()
+  await rm(root, { recursive: true, force: true })
+})
+
+test('creates a folder that does not exist yet and opens it as a project', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  await mkdir(join(root, 'app-old'))
+
+  const { page, close } = await launchApp(join(root, 'data'))
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  const input = page.getByRole('combobox')
+  await input.pressSequentially(`${root}/app-old`)
+  await expect(page.getByRole('option', { name: `${root}/app-old` })).toBeVisible()
+  await expect(page.getByRole('option', { name: /Create folder/ })).toHaveCount(0)
+
+  // Offered even though an existing folder starts with the name.
+  await input.fill(`${root}/app`)
+  await page.getByRole('option', { name: `Create folder ${root}/app` }).click()
+  await expect(currentProject(page)).toHaveText('app')
+  expect((await stat(join(root, 'app'))).isDirectory()).toBe(true)
 
   await close()
   await rm(root, { recursive: true, force: true })
