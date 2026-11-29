@@ -111,7 +111,9 @@ export function createClaudeAdapter(): AgentAdapter {
 
     async forkSession(cwd, agentSessionId, itemId) {
       const messages = await getSessionMessages(agentSessionId, { dir: cwd })
-      const index = messages.findIndex((message) => message.uuid === itemId)
+      let index = messages.findIndex((message) => message.uuid === itemId)
+      // Interrupted before its turn started, Claude Code records only the interruption, so the edit replaces that.
+      if (index === -1 && isInterruption(messages.at(-1))) index = messages.length - 1
       if (index === -1) throw new Error("Couldn't find that message in Claude Code's transcript.")
       // Editing the first message leaves nothing to keep.
       if (index === 0) return randomUUID()
@@ -853,6 +855,10 @@ export class ClaudeTranscript {
 }
 
 const interruptionMarker = /^\[Request interrupted by user[^\]]*\]$/
+
+function isInterruption(message: { type: string; message: unknown } | undefined): boolean {
+  return message?.type === 'user' && interruptionMarker.test(textOf(message.message as ApiMessage))
+}
 
 const syntheticModel = '<synthetic>'
 
