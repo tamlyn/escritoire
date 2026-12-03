@@ -297,7 +297,8 @@ class ClaudeRun implements AgentRun {
   }
 
   async interrupt(): Promise<void> {
-    this.interrupted = true
+    // Only a running turn ends with a result to clear the flag; otherwise it would hide the next turn's error.
+    if (this.working) this.interrupted = true
     await this.query?.interrupt()
   }
 

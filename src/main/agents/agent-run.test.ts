@@ -210,6 +210,23 @@ describe('Claude plan approval', () => {
   })
 })
 
+describe('Claude interrupt', () => {
+  it('still reports the next turn failing after stopping an idle run', async () => {
+    const events: AgentEvent[] = []
+    const run = claude.start((event) => events.push(event))
+    await tick()
+
+    await run.interrupt()
+    run.send(say('Hello'))
+    await tick()
+    fakes.claude!.put({ value: { type: 'result', subtype: 'error_during_execution', errors: ['Overloaded'], is_error: true, session_id: 'session' } })
+    await tick()
+
+    expect(events.reduce(applyEvent, emptySessionView).items).toContainEqual(expect.objectContaining({ kind: 'notice', text: 'Overloaded' }))
+    run.close()
+  })
+})
+
 describe('Claude rewarm', () => {
   it('asks a side question, adding nothing to the conversation, and renews the cache', async () => {
     const events: AgentEvent[] = []
