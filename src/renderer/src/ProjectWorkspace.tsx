@@ -47,9 +47,9 @@ import {
   createSessionTab,
   createTerminalTab,
   type Tab,
-  TabContent,
   type TabData,
 } from './tabs'
+import { TabContent } from './TabContent'
 
 const newTabShortcut = { key: 't' }
 

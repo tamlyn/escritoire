@@ -8,7 +8,8 @@ import type { GitDiffRequest } from '../../../shared/git'
 import { editorTheme, loadLanguage, minimalChange } from '../file/editor'
 import { lineDiffConfig } from '../file/line-diff'
 import { useProject } from '../project-context'
-import { Centred, createFileTab, type TabData } from '../tabs'
+import { Centred } from '../Centred'
+import { createFileTab, type TabData } from '../tabs'
 import { useGitDiff } from './git'
 
 /** One file's staged, unstaged or committed change, kept current as the file or index changes. */

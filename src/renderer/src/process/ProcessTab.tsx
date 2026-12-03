@@ -5,7 +5,7 @@ import { api } from '../api'
 import { useProcess } from '../processes'
 import { useProject } from '../project-context'
 import { ScreenView } from '../screen/ScreenView'
-import { Centred } from '../tabs'
+import { Centred } from '../Centred'
 import { ProcessPorts } from './ProcessPorts'
 import { ProcessStatusDot } from './ProcessStatusDot'
 

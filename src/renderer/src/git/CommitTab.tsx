@@ -1,6 +1,7 @@
 import { useParentWorkspace } from 'react-resizable-panels'
 import { useProject } from '../project-context'
-import { Centred, createCommitTab, createDiffTab, type TabData } from '../tabs'
+import { Centred } from '../Centred'
+import { createCommitTab, createDiffTab, type TabData } from '../tabs'
 import { ChangeGroup } from './ChangeGroup'
 import { errorMessage } from '../api'
 import { useGitCommit } from './git'

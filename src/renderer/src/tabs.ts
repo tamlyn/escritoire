@@ -3,15 +3,7 @@ import type { SessionPointer } from '../../shared/agent'
 import { baseName } from '../../shared/files'
 import type { GitDiffRequest } from '../../shared/git'
 import type { ProcessInfo, TaskRef } from '../../shared/process'
-import { ProcessTab } from './process/ProcessTab'
 import type { EditorPosition } from './file/FileEditor'
-import { FileTab } from './file/FileTab'
-import { CommitTab } from './git/CommitTab'
-import { DiffTab } from './git/DiffTab'
-import { GitTab } from './git/GitTab'
-import { NewTabPage } from './NewTabPage'
-import { SessionTab } from './session/SessionTab'
-import { TerminalTab } from './screen/TerminalTab'
 
 /**
  * What a tab shows. Saved in the project's layout, so must stay JSON-serialisable
@@ -85,34 +77,4 @@ export function createDiffTab({ path, staged, from, commit }: GitDiffRequest): T
 /** One per commit. */
 export function createCommitTab({ hash, shortHash }: { hash: string; shortHash: string }): Tab {
   return { id: `commit:${hash}`, title: shortHash, data: { kind: 'commit', hash } }
-}
-
-export function TabContent({ tab }: { tab: Tab }) {
-  const data = tab.data
-  switch (data.kind) {
-    case 'empty':
-      return <NewTabPage tab={tab} />
-    case 'session':
-      return <SessionTab tab={tab} pointer={{ agent: data.agent, agentSessionId: data.agentSessionId }} />
-    case 'file':
-      return <FileTab tab={tab} data={data} />
-    case 'terminal':
-      return <TerminalTab tab={tab} />
-    case 'process':
-      return <ProcessTab processId={data.processId} command={data.command} cwd={data.cwd} task={data.task} />
-    case 'git':
-      return <GitTab />
-    case 'diff':
-      return <DiffTab path={data.path} staged={data.staged} from={data.from} commit={data.commit} />
-    case 'commit':
-      return <CommitTab hash={data.hash} />
-    default:
-      return <Centred>This version can't show “{(data as { kind: string }).kind}” tabs.</Centred>
-  }
-}
-
-export function Centred({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="text-muted-foreground flex h-full items-center justify-center">{children}</div>
-  )
 }
