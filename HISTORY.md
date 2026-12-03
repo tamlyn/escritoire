@@ -216,6 +216,7 @@ Learnings from The Running Man carried over:
 - **A summary, not detailed review:** which files changed (staged, unstaged, untracked) and how much, per project. The file tree colours changed files and the directories containing them in JetBrains' Islands theme colours, and greys out ignored files and directories.
 - Commit history as a graph across local and remote branches and tags, with branch heads and tags labelled. Commits are in topological order, and a lane that reaches a commit another lane further left already awaits ends there, so its lane is reused. A commit opens to show its message and files, each with its diff.
 - Drill into a file's diff, staged, unstaged or in a commit.
+- Diffs and the gutter's change markers compare lines first, as git does, then words within the changed lines (`file/line-diff.ts`). `@codemirror/merge`'s own character diff matched stray letters across rewritten prose, and because the package joins changes on neighbouring lines into one chunk, a few edited paragraphs became one big red block.
 - Switch branch, pull and push. These use the user's own git configuration and credentials; a prompt for credentials fails rather than waiting.
 - Git blame in the editor gutter, toggled per file tab.
 - Hovering a change marker in the gutter shows that hunk's committed lines above its current lines, from the base text the markers already compare against.

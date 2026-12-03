@@ -6,6 +6,7 @@ import { useParentWorkspace } from 'react-resizable-panels'
 import { baseName } from '../../../shared/files'
 import type { GitDiffRequest } from '../../../shared/git'
 import { editorTheme, loadLanguage, minimalChange } from '../file/editor'
+import { lineDiffConfig } from '../file/line-diff'
 import { useProject } from '../project-context'
 import { Centred, createFileTab, type TabData } from '../tabs'
 import { useGitDiff } from './git'
@@ -63,7 +64,8 @@ function UnifiedDiff({ path, before, after }: { path: string; before: string; af
           lineNumbers(),
           language.of([]),
           editorTheme(),
-          unifiedMergeView({ original, mergeControls: false, collapseUnchanged: {} }),
+          diffTheme,
+          unifiedMergeView({ original, mergeControls: false, collapseUnchanged: {}, diffConfig: lineDiffConfig }),
         ],
       }),
     })
@@ -93,6 +95,19 @@ function UnifiedDiff({ path, before, after }: { path: string; before: string; af
 
   return <div ref={parentRef} className="h-full" />
 }
+
+/**
+ * IntelliJ's scheme: removed lines grey and added lines green, with the changed words in a stronger shade,
+ * in place of the package's coloured underlines. The selectors outrank the package's base theme.
+ */
+const diffTheme = EditorView.theme({
+  '&.cm-merge-b .cm-line.cm-changedLine': { backgroundColor: 'var(--diff-inserted-line)' },
+  '&.cm-merge-b .cm-line .cm-changedText': { background: 'var(--diff-inserted-text)' },
+  '&.cm-merge-b .cm-deletedChunk': { backgroundColor: 'var(--diff-deleted-line)' },
+  '&.cm-merge-b .cm-deletedChunk .cm-deletedText': { background: 'var(--diff-deleted-text)' },
+  '&.cm-merge-b .cm-gutterElement.cm-changedLineGutter': { background: 'var(--color-green-500)' },
+  '&.cm-merge-b .cm-gutterElement.cm-deletedLineGutter': { background: 'var(--muted-foreground)' },
+})
 
 export function diffSide({ staged, commit }: Pick<GitDiffRequest, 'staged' | 'commit'>): string {
   return commit ? `In ${commit.slice(0, 7)}` : staged ? 'Staged' : 'Not staged'

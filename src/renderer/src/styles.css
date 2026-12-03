@@ -42,6 +42,11 @@
   --git-untracked: #b23247;
   --git-conflicted: #de1b2e;
   --git-ignored: oklch(0.66 0.008 165);
+  /* Translucent so the selection still shows through. */
+  --diff-deleted-line: oklch(0.5 0 0 / 8%);
+  --diff-deleted-text: oklch(0.5 0 0 / 18%);
+  --diff-inserted-line: oklch(0.78 0.14 145 / 20%);
+  --diff-inserted-text: oklch(0.74 0.16 145 / 40%);
   --syntax-keyword: oklch(0.5 0.17 300);
   --syntax-string: oklch(0.5 0.13 150);
   --syntax-number: oklch(0.55 0.15 50);
@@ -85,6 +90,10 @@
     --git-untracked: #e88f89;
     --git-conflicted: #de6a66;
     --git-ignored: var(--muted-foreground);
+    --diff-deleted-line: oklch(1 0 0 / 6%);
+    --diff-deleted-text: oklch(1 0 0 / 14%);
+    --diff-inserted-line: oklch(0.6 0.12 150 / 18%);
+    --diff-inserted-text: oklch(0.62 0.14 150 / 38%);
     --syntax-keyword: oklch(0.75 0.12 300);
     --syntax-string: oklch(0.78 0.12 150);
     --syntax-number: oklch(0.8 0.11 60);

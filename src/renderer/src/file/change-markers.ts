@@ -1,6 +1,7 @@
 import { Chunk } from '@codemirror/merge'
 import { type EditorState, type Extension, RangeSet, StateEffect, StateField, Text } from '@codemirror/state'
 import { type EditorView, GutterMarker, gutter, showTooltip, type Tooltip, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { lineDiffConfig } from './line-diff'
 
 // Git activity comes in bursts, such as an agent's commits.
 const reloadDelayMs = 500
@@ -16,9 +17,9 @@ const changes = StateField.define<Changes>({
   create: () => ({ base: null, chunks: [] }),
   update: (value, tr) => {
     const base = tr.effects.findLast((e) => e.is(setBase))
-    if (base) return { base: base.value, chunks: base.value ? Chunk.build(base.value, tr.state.doc) : [] }
+    if (base) return { base: base.value, chunks: base.value ? Chunk.build(base.value, tr.state.doc, lineDiffConfig) : [] }
     if (!tr.docChanged || !value.base) return value
-    return { base: value.base, chunks: Chunk.updateB(value.chunks, value.base, tr.state.doc, tr.changes) }
+    return { base: value.base, chunks: Chunk.updateB(value.chunks, value.base, tr.state.doc, tr.changes, lineDiffConfig) }
   },
 })
 
