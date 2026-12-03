@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { sessionTarget } from '../../shared/agent'
+import { type SessionTarget, sessionTarget } from '../../shared/agent'
 import type { AppState } from '../../shared/api'
 import { api, errorMessage, isDesktop, rememberActiveProject, subscribe } from './api'
 import { AppMenu } from './AppMenu'
@@ -11,7 +11,8 @@ import { FilePalette } from './FilePalette'
 import { openablePath } from './files'
 import { ProjectMenu } from './ProjectMenu'
 import { ProjectTiles } from './ProjectTiles'
-import { type PendingSession, ProjectWorkspace, type ProjectWorkspaceHandle } from './ProjectWorkspace'
+import { ProjectWorkspace } from './ProjectWorkspace'
+import type { ProjectWorkspaceHandle } from './workspace'
 import { followNotifications, notificationSessionShown } from './remote/push'
 import { revealLine } from './file/reveal'
 import { ProjectSearch, selectedEditorText } from './search/ProjectSearch'
@@ -27,7 +28,7 @@ export function App() {
   const [projectQuery, setProjectQuery] = useState('')
   const [folderError, setFolderError] = useState<string | null>(null)
   const [findSeed, setFindSeed] = useState<string | null>(null)
-  const [pendingSession, setPendingSession] = useState<PendingSession | null>(null)
+  const [pendingSession, setPendingSession] = useState<SessionTarget | null>(null)
   const workspaceRef = useRef<ProjectWorkspaceHandle>(null)
   const activeProjectId = state?.activeProjectId
   const compact = useIsCompact()
@@ -44,7 +45,7 @@ export function App() {
   }, [activeProjectId])
 
   /** Switches to the session's project if need be, then shows the session there. */
-  const goToSession = useCallback((session: PendingSession) => {
+  const goToSession = useCallback((session: SessionTarget) => {
     setPendingSession(session)
     if (session.projectId === activeProjectId) return
     void api.activateProject(session.projectId).then(setState, (error: unknown) => {

@@ -1,5 +1,5 @@
 import { FileDiffIcon, GitCommitHorizontalIcon, PlusIcon, XIcon } from 'lucide-react'
-import { type DragEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   Group,
   normalizeWorkspaceModel,
@@ -17,9 +17,6 @@ import {
   usePanelRef,
   useWorkspaceRef,
 } from 'react-resizable-panels'
-import type { SessionTarget } from '../../shared/agent'
-import type { Project } from '../../shared/api'
-import type { ProcessInfo } from '../../shared/process'
 import { api } from './api'
 import { FileTree } from './FileTree'
 import { dropFileTab, fileTabPlacement, treeFileDragType } from './file-tab-drop'
@@ -50,6 +47,7 @@ import {
   type TabData,
 } from './tabs'
 import { TabContent } from './TabContent'
+import type { WorkspaceProps } from './workspace'
 
 const newTabShortcut = { key: 't' }
 
@@ -58,31 +56,19 @@ const emptyModel: WorkspaceModelInput<TabData> = {
   root: { type: 'tabset', tabs: [] },
 }
 
-/** What the rest of the window can do in the active project's tabs. */
-export type ProjectWorkspaceHandle = { openFile: (path: string) => void; openProcess: (process: ProcessInfo) => void }
-
-/** A session to show once the project's tabs have loaded. */
-export type PendingSession = SessionTarget
-
-type Props = {
-  project: Project
-  pendingSession: PendingSession | null
-  onPendingSessionShown: () => void
-  ref?: Ref<ProjectWorkspaceHandle>
-}
-
 /**
  * The file tree and tab area of one project. Mounted only while its project is
  * active; the tab layout is loaded on mount and saved on every change.
  */
-export function ProjectWorkspace({ project, pendingSession, onPendingSessionShown, ref }: Props) {
+export function ProjectWorkspace({ project, pendingSession, onPendingSessionShown, ref }: WorkspaceProps) {
   const [model, setModel] = useState<WorkspaceModelInput<TabData> | null>(null)
   const workspaceRef = useWorkspaceRef<TabData>()
   const workspaceElement = useRef<HTMLDivElement>(null)
   const draggedFile = useRef<string | null>(null)
   const [fileDrop, setFileDrop] = useState<ReturnType<typeof fileTabPlacement>>()
+  const openFile = (path: string) => workspaceRef.current?.addTab(createFileTab(path))
   useImperativeHandle(ref, () => ({
-    openFile: (path) => workspaceRef.current?.addTab(createFileTab(path)),
+    openFile,
     openProcess: (process) => workspaceRef.current?.addTab(createProcessTab(process)),
   }), [workspaceRef])
   const openTabs = useRef(new Map<string, TabData>())
@@ -182,8 +168,6 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
   }
 
   if (!model) return null
-
-  const openFile = (path: string) => workspaceRef.current?.addTab(createFileTab(path))
 
   return (
     <ProjectContext.Provider value={project}>

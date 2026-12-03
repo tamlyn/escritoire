@@ -1,20 +1,19 @@
 import { ChevronLeftIcon, FolderTreeIcon, SquareTerminalIcon, XIcon } from 'lucide-react'
-import { type Ref, useCallback, useEffect, useImperativeHandle, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useState } from 'react'
 import type { PastSession, SessionPointer, SessionSummary } from '../../../shared/agent'
-import type { Project } from '../../../shared/api'
 import { baseName } from '../../../shared/files'
 import { api } from '../api'
 import { FileActionsProvider } from '../file-actions'
 import { FileView } from '../file/FileView'
 import { FileTree } from '../FileTree'
 import { ProjectContext } from '../project-context'
-import type { PendingSession, ProjectWorkspaceHandle } from '../ProjectWorkspace'
 import { SessionIndicator } from '../session/SessionIndicator'
 import { SessionView } from '../session/SessionView'
 import { NewSessionButton, NewTerminalButton, PastSessionRow, startButton, useStartSession } from '../session/StartSession'
 import { useSessionClosed, useSessionSummaries, useSessionSummary } from '../sessions'
 import { TabErrorBoundary } from '../TabErrorBoundary'
 import { createTerminalTab } from '../tabs'
+import type { WorkspaceProps } from '../workspace'
 import { PhoneTerminal } from './PhoneTerminal'
 import {
   forgetStartedTerminal,
@@ -29,13 +28,6 @@ import {
   terminalsIn,
 } from './phone-views'
 
-type Props = {
-  project: Project
-  pendingSession: PendingSession | null
-  onPendingSessionShown: () => void
-  ref?: Ref<ProjectWorkspaceHandle>
-}
-
 type Show = (view: PhoneView | null) => void
 
 const files: FilesPhoneView = { kind: 'files' }
@@ -45,7 +37,7 @@ const files: FilesPhoneView = { kind: 'files' }
  * A project's saved layout belongs to the desktop, so this only ever reads it,
  * to offer the desktop's terminals.
  */
-export function PhoneWorkspace({ project, pendingSession, onPendingSessionShown, ref }: Props) {
+export function PhoneWorkspace({ project, pendingSession, onPendingSessionShown, ref }: WorkspaceProps) {
   const [view, setView] = useState(() => openViewIn(project.id))
 
   const show = useCallback<Show>((next) => {

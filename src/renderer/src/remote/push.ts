@@ -1,5 +1,5 @@
 import { api, isDesktop } from '../api'
-import type { PendingSession } from '../ProjectWorkspace'
+import type { SessionTarget } from '../../../shared/agent'
 
 const pushSupported = !isDesktop && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
@@ -50,17 +50,17 @@ function decodeKey(base64url: string): Uint8Array<ArrayBuffer> {
 }
 
 // Outside the views: tapping a notification wakes the phone, and reconnecting rebuilds them.
-let tapped: PendingSession | null = isDesktop ? null : sessionInUrl()
+let tapped: SessionTarget | null = isDesktop ? null : sessionInUrl()
 
 export function notificationSessionShown(): void {
   tapped = null
 }
 
 /** Goes to the session of each notification tapped, including the one that opened the app. */
-export function followNotifications(goToSession: (session: PendingSession) => void): () => void {
+export function followNotifications(goToSession: (session: SessionTarget) => void): () => void {
   if (!pushSupported) return () => {}
   if (tapped) goToSession(tapped)
-  const onMessage = (event: MessageEvent<{ goToSession?: PendingSession }>) => {
+  const onMessage = (event: MessageEvent<{ goToSession?: SessionTarget }>) => {
     if (!event.data.goToSession) return
     tapped = event.data.goToSession
     goToSession(tapped)
@@ -69,7 +69,7 @@ export function followNotifications(goToSession: (session: PendingSession) => vo
   return () => navigator.serviceWorker.removeEventListener('message', onMessage)
 }
 
-function sessionInUrl(): PendingSession | null {
+function sessionInUrl(): SessionTarget | null {
   const query = new URLSearchParams(location.search)
   const projectId = query.get('project')
   const agent = query.get('agent')
