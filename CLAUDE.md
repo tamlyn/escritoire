@@ -15,7 +15,7 @@ Agentic IDE built with Electron. `HISTORY.md` holds the decisions, tech stack an
 ## Packaging
 
 - Only packages the main process loads at runtime belong in `dependencies`; everything the renderer uses is bundled by Vite and goes in `devDependencies`, so it isn't shipped twice.
-- `asar` is off so bundled binaries (Claude Code, later native modules) can be executed and loaded.
+- `asar` is off so bundled binaries (Claude Code, native modules) can be executed and loaded.
 - At startup main adopts the environment of an interactive login shell (`src/main/shell-env.ts`), so an app launched from Finder or a desktop launcher gives agents the same PATH and variables as a terminal. The API server doesn't start until that has loaded.
 - `npmRebuild` is off: the native modules ship N-API prebuilds, so nothing is compiled (their install scripts are denied in `pnpm-workspace.yaml`). `@parcel/watcher` has per-platform packages; `node-pty` is pinned to a 1.2 beta because 1.1.0 lacks Linux prebuilds and its macOS `spawn-helper` isn't executable. CI checks both load on EL8.
 - `ESCRITOIRE_CODEX_PATH` overrides the installed `codex` executable used for native app-server sessions. Codex reuses its existing login and config.
@@ -24,7 +24,7 @@ Agentic IDE built with Electron. `HISTORY.md` holds the decisions, tech stack an
 
 ## Structure
 
-- `src/main`: Electron main process. Owns all state and side effects (files, persistence, later agents and processes). Keep logic in plain Node modules that can be unit-tested without Electron.
+- `src/main`: Electron main process. Owns all state and side effects (files, persistence, agents, processes). Keep logic in plain Node modules that can be unit-tested without Electron.
 - `src/preload`: exposes `window.desktop`, which tells the window where the API is and its token, shows the system's folder picker and, on macOS, opens a folder in Finder. Keep it to what only the desktop can do. Must stay CommonJS (sandboxed preload).
 - `src/main/agents`: one adapter per agent, translating its stream into the shared session model in `src/shared/agent.ts`. Read `docs/agent-abstraction.md` before changing either. `agent-run.test.ts` checks both against the `AgentRun` contract; a new adapter joins it.
 - `src/main/project-files.ts`: file listing, reading and writing. Changes to the tree are confined to the project; reading and writing a file isn't, so links to files elsewhere open. Plus a `@parcel/watcher` subscription on each project that is some client's active one. It drops events for the IDE's own writes (by comparing content), so for a file's content `filesChanged` means someone else, usually an agent, changed it, and an editor reloading it never races its own autosave. The IDE's own creates, renames and deletes are sent as soon as they succeed, so the tree updates even in folders the watcher skips (`.git`, `node_modules`); the watcher then reports them again. A file opened from outside the project has its directory watched until the project is no longer watched. The editor's side (autosave, applying changes from disk, conflicts) is `renderer/src/file/file-document.ts`, which the CodeMirror component only binds to.

@@ -25,7 +25,7 @@ export type ClientsDeps = {
 /** With the queued messages this client is editing, by message id. */
 type SessionView = { pointer: SessionPointer; visible: boolean; held: Set<string> }
 
-/** One connection: the desktop window, or later a phone or another computer. */
+/** One connection: the desktop window or a paired browser, later perhaps another computer. */
 export type Client = {
   readonly send: SendEvent
   /** The desktop's presence comes from the system; other clients report their own visibility. */
