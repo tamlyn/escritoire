@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await Promise.all(clients.splice(0).map((c) => c.close()))
   await server.close()
-  await supervisor.closeAll()
+  await supervisor.close()
   await rm(root, { recursive: true, force: true })
 })
 

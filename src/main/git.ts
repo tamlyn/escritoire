@@ -239,7 +239,7 @@ export class GitWatcher {
     this.watches.set(projectIds)
   }
 
-  unwatch(): Promise<void> {
+  close(): Promise<void> {
     return this.watches.clear()
   }
 

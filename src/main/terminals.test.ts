@@ -27,7 +27,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await terminals.closeAll()
+  await terminals.close()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -79,7 +79,7 @@ test('saves scrollback and directory when the project closes, and restores them 
   write('pwd\r')
   await vi.waitFor(() => expect(received()).toContain(join(root, 'sub')))
 
-  await terminals.close('p', 't')
+  await terminals.closeTerminal('p', 't')
   const fresh = await attach()
   expect(fresh.data).not.toContain('before-close')
 })
@@ -127,7 +127,7 @@ test('closing a project while a shell starts stops that shell', async () => {
 
 test('closing a tab while its shell starts stops that shell', async () => {
   const attaching = attach()
-  const closing = terminals.close('p', 't')
+  const closing = terminals.closeTerminal('p', 't')
   await attaching
   await closing
 

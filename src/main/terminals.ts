@@ -65,7 +65,7 @@ export class Terminals {
   }
 
   /** Stops the shell and forgets the terminal, as when its tab is closed. */
-  async close(projectId: string, terminalId: string): Promise<void> {
+  async closeTerminal(projectId: string, terminalId: string): Promise<void> {
     await this.finishStarting((starting) => starting === terminalId)
     this.options.screens.dispose(terminalId)
     this.terminals.delete(terminalId)
@@ -100,7 +100,7 @@ export class Terminals {
     await deleteJson(this.path(projectId))
   }
 
-  async closeAll(): Promise<void> {
+  async close(): Promise<void> {
     const projectIds = new Set([...this.terminals.values()].map((t) => t.projectId))
     await Promise.all([...projectIds].map((projectId) => this.closeProject(projectId)))
   }

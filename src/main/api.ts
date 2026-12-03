@@ -15,7 +15,7 @@ import {
 } from './git'
 import { completeDirectory } from './paths'
 import type { ProjectFiles } from './project-files'
-import type { ProjectLifecycle } from './project-lifecycle'
+import type { Lifecycle } from './lifecycle'
 import type { ProjectSearchRunner } from './project-search-runner'
 import type { ProjectStore } from './project-store'
 import type { PushSender } from './push'
@@ -34,7 +34,7 @@ export type ApiServices = {
   push: PushSender
   projects: ProjectStore
   sessions: SessionManager
-  lifecycle: ProjectLifecycle
+  lifecycle: Pick<Lifecycle, 'close' | 'remove'>
   files: ProjectFiles
   fileLists: FileLists
   projectSearch: ProjectSearchRunner
@@ -101,7 +101,7 @@ export function createApi(client: Client, { clients, remote, push, projects, ses
     },
     attachTerminal: (projectId, terminalId, size) =>
       screens.attach(client, terminalId, size, (given) => terminals.open(projectId, terminalId, given)),
-    closeTerminal: (projectId, terminalId) => terminals.close(projectId, terminalId),
+    closeTerminal: (projectId, terminalId) => terminals.closeTerminal(projectId, terminalId),
     listProcesses: async () => supervisor.list(),
     startProcess: async (projectId, spec) => (await supervisor.start(projectId, spec)).process,
     stopProcess: (projectId, processId) => supervisor.stop(projectId, processId),

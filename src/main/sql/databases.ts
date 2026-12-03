@@ -78,15 +78,15 @@ export class Databases {
   /** After a connection is edited or deleted, so the next run uses its new settings. */
   async closeConnection(projectId: string, connectionId: string): Promise<void> {
     const open = this.open.get(key(projectId, connectionId))
-    if (open) await this.close(open)
+    if (open) await this.disconnect(open)
   }
 
   async closeProject(projectId: string): Promise<void> {
-    await Promise.all([...this.open.values()].filter((o) => o.projectId === projectId).map((o) => this.close(o)))
+    await Promise.all([...this.open.values()].filter((o) => o.projectId === projectId).map((o) => this.disconnect(o)))
   }
 
-  async closeAll(): Promise<void> {
-    await Promise.all([...this.open.values()].map((o) => this.close(o)))
+  async close(): Promise<void> {
+    await Promise.all([...this.open.values()].map((o) => this.disconnect(o)))
     await this.work.close()
   }
 
@@ -111,7 +111,7 @@ export class Databases {
     return open
   }
 
-  private async close(open: Open): Promise<void> {
+  private async disconnect(open: Open): Promise<void> {
     this.open.delete(key(open.projectId, open.connectionId))
     for (const run of this.runs.values()) if (run.open === open) run.cancelled = true
     const database = await open.database.catch(() => null)

@@ -20,7 +20,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await files.unwatch()
+  await files.close()
   await rm(root, { recursive: true, force: true })
 })
 

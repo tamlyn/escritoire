@@ -18,7 +18,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await supervisor.closeAll()
+  await supervisor.close()
   await rm(root, { recursive: true, force: true })
 })
 

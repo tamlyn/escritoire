@@ -121,7 +121,7 @@ export class Supervisor {
     if (closing.length > 0) this.changed()
   }
 
-  async closeAll(): Promise<void> {
+  async close(): Promise<void> {
     const projectIds = new Set([...this.processes.values()].map((p) => p.info.projectId))
     await Promise.all([...projectIds].map((projectId) => this.closeProject(projectId)))
     if (this.portScan) clearTimeout(this.portScan)

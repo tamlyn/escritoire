@@ -13,7 +13,7 @@ import { IdeServer } from './ide-server'
 import { registerSupervisorTools } from './ide-tools'
 import { DesktopAttention } from './desktop-attention'
 import { ProjectFiles } from './project-files'
-import { ProjectLifecycle } from './project-lifecycle'
+import { Lifecycle, stages } from './lifecycle'
 import { ProjectSearchRunner } from './project-search-runner'
 import { FileLists } from './file-lists'
 import { ProjectStore } from './project-store'
@@ -33,10 +33,6 @@ import { Databases } from './sql/databases'
 import { installCli } from './cli/install'
 import { Terminals } from './terminals'
 import { Work } from './work'
-
-function logFailures(results: PromiseSettledResult<unknown>[]): void {
-  for (const result of results) if (result.status === 'rejected') console.error(result.reason)
-}
 
 // The window controls drawn over the header on Windows and Linux. Electron
 // can't read CSS variables, so these are the header's --chrome and --foreground
@@ -255,8 +251,19 @@ void app.whenReady().then(async () => {
   })
 
   const apiWork = new Work()
-  // Agents start processes through the IDE server, so they stop first, as when quitting.
-  const lifecycle = new ProjectLifecycle(projects, [[sessions], [terminals, supervisor, databases, connections]])
+  const lifecycle = new Lifecycle(projects, stages({
+    databases,
+    apiWork,
+    sessions,
+    ideServer,
+    // The desktop's server starts below, once the API it serves exists.
+    servers: [{ close: () => server.close() }, remote],
+    watchers: [files, gitWatcher],
+    terminals,
+    supervisor,
+    connections,
+    projectSearch,
+  }))
   const services: ApiServices = { clients, remote, push, projects, sessions, lifecycle, files, fileLists, projectSearch, terminals, screens, supervisor, connections, databases }
   // The API work belongs to the app rather than the connection, so quitting waits for it all.
   function serve(client: Client): Connection {
@@ -299,20 +306,10 @@ void app.whenReady().then(async () => {
         dialog.showErrorBox("Couldn't save before quitting", String(error))
         return
       }
-      // Closing the databases first stops any query, which the API call running it would otherwise wait for.
-      const databasesClosed = await Promise.allSettled([databases.closeAll()])
-      // In dependency order: the renderer starts work for everything, agents call
-      // the IDE server, and the IDE server starts processes.
-      await apiWork.close()
-      const sessionsClosed = await Promise.allSettled([sessions.close()])
-      await ideServer.close()
-      // Clients first: each one disconnecting changes what's watched.
-      const disconnected = await Promise.allSettled([server.close(), remote.close()])
-      logFailures([...databasesClosed, ...disconnected, ...(await Promise.allSettled([files.unwatch(), gitWatcher.unwatch(), terminals.closeAll(), supervisor.closeAll()]))])
-      projectSearch.close()
-      if (sessionsClosed[0].status === 'rejected') {
-        dialog.showErrorBox("Couldn't save sessions before quitting", String(sessionsClosed[0].reason))
-      }
+      const failures = await lifecycle.quit()
+      for (const { reason } of failures) console.error(reason)
+      const sessionsFailed = failures.find(({ part }) => part === sessions)
+      if (sessionsFailed) dialog.showErrorBox("Couldn't save sessions before quitting", String(sessionsFailed.reason))
       allowClose = true
       app.quit()
     })()

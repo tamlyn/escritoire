@@ -297,7 +297,7 @@ export class ProjectFiles {
     this.watches.set(projectIds)
   }
 
-  async unwatch(): Promise<void> {
+  async close(): Promise<void> {
     await this.watches.clear()
     for (const projectId of this.outsideWatches.keys()) this.forget(projectId)
   }

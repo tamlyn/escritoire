@@ -29,7 +29,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await databases.closeAll()
+  await databases.close()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -104,7 +104,7 @@ describe('SQLite', () => {
     const forever = 'with recursive n(i) as (select 1 union all select i + 1 from n) select count(*) from n'
     const running = run([forever])
     await new Promise((resolve) => setTimeout(resolve, 200))
-    await databases.closeAll()
+    await databases.close()
     expect(await running).toMatchObject([{ kind: 'error' }])
   })
 })
@@ -151,7 +151,7 @@ describe.skipIf(!pgUrl)('Postgres', () => {
   test('closing stops a running query on the server too', async () => {
     const running = run(['select pg_sleep(30) -- closing'], 'pg')
     await new Promise((resolve) => setTimeout(resolve, 300))
-    await databases.closeAll()
+    await databases.close()
     expect(await running).toMatchObject([{ kind: 'error' }])
     const client = new pg.Client({ connectionString: pgUrl })
     await client.connect()
