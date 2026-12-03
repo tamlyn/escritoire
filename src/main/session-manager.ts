@@ -262,10 +262,7 @@ export class SessionManager {
       })
       const fork = await this.load(projectId, { agent: pointer.agent, agentSessionId })
       this.dispatch(fork, input)
-      // Sent rather than applied, which would move this session to the new id rather than leave it be.
-      session.seq++
-      this.deps.send('sessionEvent', { agentSessionId: pointer.agentSessionId, seq: session.seq, event: { type: 'conversationReset', agentSessionId } })
-      this.stop(session)
+      this.leaveFor(session, agentSessionId)
     })
   }
 
@@ -288,11 +285,19 @@ export class SessionManager {
         await this.deps.store.put(projectId, id, { ...newRecord(pointer.agent), title: record.title, draft, settings: record.settings })
         return id
       })
-      // Sent rather than applied, as in editMessage.
-      session.seq++
-      this.deps.send('sessionEvent', { agentSessionId: pointer.agentSessionId, seq: session.seq, event: { type: 'conversationReset', agentSessionId } })
-      this.stop(session)
+      this.leaveFor(session, agentSessionId)
     })
+  }
+
+  /**
+   * Stops this session, and clients showing it follow to the new one. Sent
+   * rather than applied, which would move this session to the new id rather
+   * than leave it be, to resume from past sessions.
+   */
+  private leaveFor(session: Session, agentSessionId: string): void {
+    session.seq++
+    this.deps.send('sessionEvent', { agentSessionId: session.pointer.agentSessionId, seq: session.seq, event: { type: 'conversationReset', agentSessionId } })
+    this.stop(session)
   }
 
   /** Two clients, or one resending after a reconnect, would otherwise each make a new session. */
