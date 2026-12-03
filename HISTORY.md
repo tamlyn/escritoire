@@ -79,7 +79,7 @@ Check current versions and APIs against documentation when adding each one.
 
 - One project is active at a time. Switching projects swaps the whole set of tabs and the file tree.
 - Each project remembers its own tabs and layout, across switches and across restarts.
-- **Explicit opening and closing.** Closing a project releases its agent sessions, terminals and supervised processes while keeping its layout available to reopen. Closing a session releases its runtime while keeping its conversation available to resume.
+- **Explicit opening and closing.** Closing a project releases its agent sessions, terminals and supervised processes while keeping its layout available to reopen. Closing a session releases its runtime while keeping its conversation available to resume. Closing a session mid-turn asks first, on the desktop and the phone alike, since it stops the agent.
 - **Open means used since launch.** Nothing runs across a restart, so the app starts with only the current project open; the rest are dimmed in the projects menu until switched to.
 - **A tab shown again gets its focus back,** to the element last focused in it, however it was switched to, unless the user is working somewhere else (as when a tab in another tabset is shown without their asking). It is remembered while the project stays active; otherwise a tab focuses what it would anyway, such as a terminal.
 - Switching away does not close a project or stop its work. Only the active project's UI is rendered; background projects retain the state needed for their sessions, terminals and drafts.

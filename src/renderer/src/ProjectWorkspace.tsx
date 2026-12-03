@@ -26,7 +26,7 @@ import { GitStatusRow } from './git/GitStatusRow'
 import { tabsetsIn } from './layout-tree'
 import { ProjectContext } from './project-context'
 import { SessionIndicator } from './session/SessionIndicator'
-import { useSessionSummary } from './sessions'
+import { confirmCloseSession, useSessionSummary } from './sessions'
 import { useCommand } from './commands'
 import { shortcutLabel } from './shortcuts'
 import { ProcessList } from './process/ProcessList'
@@ -122,8 +122,9 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
     title: 'Close tab',
     shortcut: { key: 'w' },
     run: () => {
-      const selected = currentTabset()?.selectedId
-      if (selected) workspaceRef.current?.closeTab(selected)
+      const tabset = currentTabset()
+      const selected = tabset?.tabs.find((tab) => tab.id === tabset.selectedId)
+      if (selected && mayClose(selected.data)) workspaceRef.current?.closeTab(selected.id)
     },
   })
   useCommand({ id: 'next-tab', title: 'Next tab', shortcut: { key: 'BracketRight', shift: true }, run: () => selectAdjacentTab(1) })
@@ -270,6 +271,11 @@ function tabsIn(model: WorkspaceModel<TabData>): Map<string, TabData> {
   return new Map([...tabsetsIn(model)].flatMap((tabset) => tabset.tabs.map((tab) => [tab.id, tab.data] as const)))
 }
 
+/** Whether the user lets the tab close; called wherever the user closes one. */
+function mayClose(data: TabData): boolean {
+  return data.kind !== 'session' || confirmCloseSession(data.agentSessionId)
+}
+
 function release(projectId: string, tabId: string, data: TabData): void {
   if (data.kind === 'session') void api.closeSession({ agent: data.agent, agentSessionId: data.agentSessionId })
   else if (data.kind === 'terminal') void api.closeTerminal(projectId, tabId)
@@ -310,7 +316,11 @@ function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLE
       {...props}
       onAuxClick={(event) => {
         props.onAuxClick?.(event)
-        if (event.button === 1) workspace?.closeTab(tab.id)
+        if (event.button === 1 && mayClose(tab.data)) workspace?.closeTab(tab.id)
+      }}
+      onKeyDown={(event) => {
+        if ((event.key === 'Delete' || event.key === 'Backspace') && event.target === event.currentTarget && !mayClose(tab.data)) return
+        props.onKeyDown?.(event)
       }}
       className={`${props.className ?? ''} group relative before:absolute before:inset-y-1.5 before:hidden before:w-0.5 before:rounded-full before:bg-ring data-[drop-before]:before:-left-px data-[drop-before]:before:block data-[drop-after]:before:-right-px data-[drop-after]:before:block text-muted-foreground hover:text-foreground data-[tab-selected]:bg-background data-[tab-selected]:text-foreground text-ui flex h-9 max-w-56 cursor-default items-center gap-1.5 border-r pr-1 pl-3 data-[tab-selected]:-mb-px data-[tab-selected]:h-[37px] data-[tab-selected]:font-medium`}
     >
@@ -339,7 +349,11 @@ function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLE
       ) : (
         <span className="truncate">{tab.title}</span>
       )}
-      <TabCloseButton className="hover:bg-accent invisible flex size-5 items-center justify-center rounded group-hover:visible group-data-[tab-selected]:visible">
+      <TabCloseButton
+        onClick={(event) => {
+          if (!mayClose(tab.data)) event.preventDefault()
+        }}
+        className="hover:bg-accent invisible flex size-5 items-center justify-center rounded group-hover:visible group-data-[tab-selected]:visible">
         <XIcon className="size-3.5" />
       </TabCloseButton>
     </div>

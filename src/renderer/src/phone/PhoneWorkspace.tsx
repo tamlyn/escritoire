@@ -10,7 +10,7 @@ import { ProjectContext } from '../project-context'
 import { SessionIndicator } from '../session/SessionIndicator'
 import { SessionView } from '../session/SessionView'
 import { NewSessionButton, NewTerminalButton, PastSessionRow, startButton, useStartSession } from '../session/StartSession'
-import { useSessionClosed, useSessionSummaries, useSessionSummary } from '../sessions'
+import { confirmCloseSession, useSessionClosed, useSessionSummaries, useSessionSummary } from '../sessions'
 import { TabErrorBoundary } from '../TabErrorBoundary'
 import { createTerminalTab } from '../tabs'
 import type { WorkspaceProps } from '../workspace'
@@ -196,7 +196,7 @@ function OpenRow({ title, onClose, children }: { title: string; onClose: () => v
 }
 
 function closeSession(session: SessionSummary) {
-  if (session.status === 'working' && !confirm(`${session.title || 'This session'} is still working. Stop it and close it?`)) return
+  if (!confirmCloseSession(session.agentSessionId)) return
   void api.closeSession({ agent: session.agent, agentSessionId: session.agentSessionId })
 }
 

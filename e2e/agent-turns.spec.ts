@@ -274,6 +274,24 @@ test('stops a turn with Esc', () =>
     await expect(working(page)).toBeHidden()
   }))
 
+test('asks before closing the tab of a working session', () =>
+  withSession(async ({ page }) => {
+    await send(page, 'hold')
+    await expect(working(page)).toBeVisible()
+    const tab = page.getByRole('tab', { name: 'hold' })
+    const close = tab.getByRole('button', { name: /^Close/ })
+
+    page.once('dialog', (dialog) => void dialog.dismiss())
+    await tab.hover()
+    await close.click()
+    await expect(tab).toBeVisible()
+    await expect(working(page)).toBeVisible()
+
+    page.once('dialog', (dialog) => void dialog.accept())
+    await close.click()
+    await expect(tab).toBeHidden()
+  }))
+
 test('brings back sent prompts with the up arrow, without replacing a draft', () =>
   withSession(async ({ page }) => {
     await send(page, 'first prompt')

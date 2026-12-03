@@ -36,6 +36,12 @@ export function useSessionSummary(agentSessionId: string): SessionSummary | unde
   return useSessionSummaries().find((s) => s.agentSessionId === agentSessionId)
 }
 
+/** Asks before closing a working session, since closing stops its agent mid-turn. */
+export function confirmCloseSession(agentSessionId: string): boolean {
+  const session = summaries.find((s) => s.agentSessionId === agentSessionId)
+  return session?.status !== 'working' || confirm(`${session.title || 'This session'} is still working. Stop it and close it?`)
+}
+
 /**
  * Calls `onClosed` when another client closes the session. Not when it merely
  * stops being loaded, as when its project closes.
