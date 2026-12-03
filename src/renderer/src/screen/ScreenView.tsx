@@ -10,6 +10,25 @@ import { isCommandKey } from '../commands'
 import { hasModifier, isMac } from '../shortcuts'
 import { codeFontSize, codeLineHeight } from '../lib/code-font'
 
+/**
+ * Ctrl+Shift+C and Ctrl+Shift+V copy and paste, as in Linux terminals, since
+ * plain Ctrl+C and Ctrl+V belong to the shell.
+ */
+function handleClipboardKey(terminal: Terminal, event: KeyboardEvent): boolean {
+  if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return false
+  if (event.code !== 'KeyC' && event.code !== 'KeyV') return false
+  // Ctrl+Shift+V would otherwise also paste natively, into xterm's textarea.
+  event.preventDefault()
+  if (event.type !== 'keydown') return true
+  if (event.code === 'KeyC') {
+    const selection = terminal.getSelection()
+    if (selection) void navigator.clipboard.writeText(selection).catch(console.error)
+  } else {
+    void navigator.clipboard.readText().then((text) => terminal.paste(text), console.error)
+  }
+  return true
+}
+
 export type ScreenConnection = {
   /** Sends `screenOutput` for this screen from now on, and returns what's on it so far. */
   attach: (size: ScreenSize) => Promise<ScreenSnapshot>
@@ -71,7 +90,10 @@ export function ScreenView({ screenId, connection, autoFocus = false, terminalRe
     })
     // The app's shortcuts are Ctrl ones on Linux, and plain Ctrl+W, Ctrl+B and the
     // like are the shell's, so only Ctrl+Shift ones leave the terminal. ⌘ never reaches the shell.
-    terminal.attachCustomKeyEventHandler((event) => !(isCommandKey(event) && (isMac || event.shiftKey)))
+    terminal.attachCustomKeyEventHandler((event) => {
+      if (!isMac && handleClipboardKey(terminal, event)) return false
+      return !(isCommandKey(event) && (isMac || event.shiftKey))
+    })
     const fitAddon = new FitAddon()
     terminal.loadAddon(fitAddon)
     terminal.loadAddon(new WebLinksAddon(openLink))
