@@ -14,6 +14,7 @@ import { ProjectTiles } from './ProjectTiles'
 import { ProjectWorkspace } from './ProjectWorkspace'
 import type { ProjectWorkspaceHandle } from './workspace'
 import { followNotifications, notificationSessionShown } from './remote/push'
+import { saveEditors, UnsavedFileError } from './file/open-editors'
 import { revealLine } from './file/reveal'
 import { ProjectSearch, selectedEditorText } from './search/ProjectSearch'
 import { isMac, shortcutLabel } from './shortcuts'
@@ -44,15 +45,34 @@ export function App() {
     if (activeProjectId !== undefined) rememberActiveProject(activeProjectId)
   }, [activeProjectId])
 
+  /**
+   * Saves the active project's editors before its workspace closes. An edit
+   * that can't be saved keeps the user in the project, on that file, whose
+   * editor shows why.
+   */
+  const leaveProject = useCallback(async (): Promise<boolean> => {
+    if (!activeProjectId) return true
+    try {
+      await saveEditors(activeProjectId)
+      return true
+    } catch (error) {
+      if (error instanceof UnsavedFileError) workspaceRef.current?.openFile(error.path)
+      return false
+    }
+  }, [activeProjectId])
+
   /** Switches to the session's project if need be, then shows the session there. */
   const goToSession = useCallback((session: SessionTarget) => {
-    setPendingSession(session)
-    if (session.projectId === activeProjectId) return
-    void api.activateProject(session.projectId).then(setState, (error: unknown) => {
+    if (session.projectId === activeProjectId) return setPendingSession(session)
+    void leaveProject().then(async (left) => {
+      if (!left) return
+      setPendingSession(session)
+      await api.activateProject(session.projectId).then(setState)
+    }).catch((error: unknown) => {
       console.error(error)
       setPendingSession(null)
     })
-  }, [activeProjectId])
+  }, [activeProjectId, leaveProject])
 
   useEffect(() => subscribe('focusSession', goToSession), [goToSession])
   useEffect(() => subscribe('openFile', ({ projectId, path }) => {
@@ -82,10 +102,11 @@ export function App() {
     if (!window.desktop) return showProjects('~/')
     void window.desktop.chooseFolder().then(async (path) => {
       if (!path) return
+      if (!(await leaveProject())) return
       // In the projects menu, where the path can be corrected or tried again.
       await api.openProject(path).then(setState, (error: unknown) => showProjects(`${path}/`, errorMessage(error)))
     }).catch((error: unknown) => console.error(error))
-  }, [showProjects])
+  }, [showProjects, leaveProject])
 
   useCommand({ id: 'open-folder', title: 'Open folder', shortcut: openFolderShortcut, inDialogs: true, run: openFolder })
   useCommand({ id: 'switch-project', title: 'Switch project', shortcut: switchProjectShortcut, inDialogs: true, run: () => showProjects('') })
@@ -113,8 +134,12 @@ export function App() {
 
   if (!state) return null
 
-  const activateProject = (id: string) => void api.activateProject(id).then(setState)
-  const closeProject = (id: string) => void api.closeProject(id).then(setState)
+  /** Calls main, first saving the active project's edits if the call leaves it. */
+  const changeProjects = async (leaves: boolean, call: () => Promise<AppState>) => {
+    if (!leaves || (await leaveProject())) setState(await call())
+  }
+  const activateProject = (id: string) => void changeProjects(id !== activeProjectId, () => api.activateProject(id))
+  const closeProject = (id: string) => void changeProjects(id === activeProjectId, () => api.closeProject(id))
 
   const activeProject = state.projects.find((p) => p.id === state.activeProjectId)
 
@@ -136,11 +161,11 @@ export function App() {
           openFolderShortcut={shortcutLabel(openFolderShortcut)}
           onOpenFolder={openFolder}
           folderError={folderError}
-          onOpenPath={(path) => api.openProject(path).then(setState)}
-          onCreatePath={(path) => api.createProject(path).then(setState)}
+          onOpenPath={(path) => changeProjects(true, () => api.openProject(path))}
+          onCreatePath={(path) => changeProjects(true, () => api.createProject(path))}
           onActivate={activateProject}
           onClose={closeProject}
-          onRemove={(id) => void api.removeProject(id).then(setState)}
+          onRemove={(id) => void changeProjects(id === activeProjectId, () => api.removeProject(id))}
           onSelectSession={(s) => goToSession(sessionTarget(s))}
         />
         {!compact && (

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { openProject } from './agent'
-import { launchApp } from './app'
+import { currentProject, launchApp } from './app'
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -72,6 +72,44 @@ test('browses, edits and autosaves files, and shows changes made on disk', async
   await expect(page.locator('.cm-content:visible')).toContainText('"port": 4000')
   await expect(page.locator('.cm-activeLine:visible')).toHaveText('  "port": 4000')
   await expect(page.getByRole('tree').getByRole('treeitem', { name: 'app.json' })).toBeVisible()
+
+  await close()
+  await rm(root, { recursive: true, force: true })
+})
+
+test('keeps a file open, and stays in its project, while its edit cannot be saved', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  const other = join(root, 'other')
+  await mkdir(project)
+  await mkdir(other)
+  const file = join(project, 'notes.txt')
+  await writeFile(file, 'a\n')
+
+  const { page, close } = await launchApp(join(root, 'data'))
+  await openProject(page, other)
+  await openProject(page, project)
+  await page.getByRole('tree', { name: 'Files' }).getByRole('treeitem', { name: 'notes.txt' }).click()
+  const tab = page.getByRole('tab', { name: 'notes.txt' })
+  await page.locator('.cm-content:visible').click()
+  await page.keyboard.press(`${modifier}+End`)
+
+  await chmod(file, 0o444)
+  await page.keyboard.type('b')
+  await tab.hover()
+  await tab.getByRole('button', { name: /^Close/ }).click()
+  await expect(page.getByRole('alert')).toContainText("Couldn't save")
+  await expect(tab).toBeVisible()
+
+  await page.getByRole('banner').getByRole('button', { name: 'other' }).click()
+  await expect(currentProject(page)).toHaveText('project')
+  await expect(tab).toBeVisible()
+
+  await chmod(file, 0o644)
+  await tab.hover()
+  await tab.getByRole('button', { name: /^Close/ }).click()
+  await expect(tab).toBeHidden()
+  expect(await readFile(file, 'utf8')).toBe('a\nb')
 
   await close()
   await rm(root, { recursive: true, force: true })

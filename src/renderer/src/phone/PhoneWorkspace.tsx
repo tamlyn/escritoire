@@ -4,6 +4,7 @@ import type { PastSession, SessionPointer, SessionSummary } from '../../../share
 import { baseName } from '../../../shared/files'
 import { api } from '../api'
 import { FileActionsProvider } from '../file-actions'
+import { saveEditors } from '../file/open-editors'
 import { FileView } from '../file/FileView'
 import { FileTree } from '../FileTree'
 import { ProjectContext } from '../project-context'
@@ -41,9 +42,13 @@ export function PhoneWorkspace({ project, pendingSession, onPendingSessionShown,
   const [view, setView] = useState(() => openViewIn(project.id))
 
   const show = useCallback<Show>((next) => {
-    rememberOpenView(project.id, next)
-    setView(next)
-  }, [project.id])
+    // A file's edit is saved before its editor closes, which stays if it can't be, showing why.
+    const leaving = view?.kind === 'file' ? saveEditors(project.id, view.path) : Promise.resolve()
+    void leaving.then(() => {
+      rememberOpenView(project.id, next)
+      setView(next)
+    }, () => {})
+  }, [project.id, view])
 
   useImperativeHandle(ref, () => ({
     openFile: (path) => show({ kind: 'file', path, from: view?.kind === 'session' || view?.kind === 'files' ? view : null }),

@@ -14,7 +14,8 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { CopyPathItems } from '../CopyPathItems'
-import { api, flushers, subscribe } from '../api'
+import { api, subscribe } from '../api'
+import { openEditor } from './open-editors'
 import { runCommandKey } from '../commands'
 import { blameGutter } from './blame'
 import { changeMarkers } from './change-markers'
@@ -131,8 +132,7 @@ export function Editor({
       onError: setSaveError,
     })
     documentRef.current = file
-    const flush = () => file.flush()
-    flushers.add(flush)
+    const closeEditor = openEditor(projectId, path, () => file.flush())
 
     const language = new Compartment()
     const state = EditorState.create({
@@ -198,7 +198,7 @@ export function Editor({
 
     return () => {
       stopFollowing()
-      flushers.delete(flush)
+      closeEditor()
       reportPosition()
       void file.save()
       view.destroy()

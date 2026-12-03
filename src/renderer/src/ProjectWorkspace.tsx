@@ -8,6 +8,7 @@ import {
   TabCloseButton,
   Workspace,
   type WorkspaceClassNames,
+  type WorkspaceImperativeHandle,
   type WorkspaceModel,
   type WorkspaceModelInput,
   type WorkspaceNode,
@@ -18,13 +19,14 @@ import {
   useWorkspaceRef,
 } from 'react-resizable-panels'
 import { api } from './api'
+import { saveEditors } from './file/open-editors'
 import { FileTree } from './FileTree'
 import { dropFileTab, fileTabPlacement, treeFileDragType } from './file-tab-drop'
 import { FileActionsProvider, useFileActions } from './file-actions'
 import { diffSide } from './git/DiffTab'
 import { GitStatusRow } from './git/GitStatusRow'
 import { tabsetsIn } from './layout-tree'
-import { ProjectContext } from './project-context'
+import { ProjectContext, useProject } from './project-context'
 import { SessionIndicator } from './session/SessionIndicator'
 import { confirmCloseSession, useSessionSummary } from './sessions'
 import { useCommand } from './commands'
@@ -124,7 +126,7 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
     run: () => {
       const tabset = currentTabset()
       const selected = tabset?.tabs.find((tab) => tab.id === tabset.selectedId)
-      if (selected && mayClose(selected.data)) workspaceRef.current?.closeTab(selected.id)
+      if (selected && workspaceRef.current) void closeTab(workspaceRef.current, project.id, selected.id, selected.data)
     },
   })
   useCommand({ id: 'next-tab', title: 'Next tab', shortcut: { key: 'BracketRight', shift: true }, run: () => selectAdjacentTab(1) })
@@ -271,9 +273,26 @@ function tabsIn(model: WorkspaceModel<TabData>): Map<string, TabData> {
   return new Map([...tabsetsIn(model)].flatMap((tabset) => tabset.tabs.map((tab) => [tab.id, tab.data] as const)))
 }
 
-/** Whether the user lets the tab close; called wherever the user closes one. */
-function mayClose(data: TabData): boolean {
-  return data.kind !== 'session' || confirmCloseSession(data.agentSessionId)
+/** Whether closing a tab of this kind needs `closeTab` rather than the library's own close. */
+type Workspace = WorkspaceImperativeHandle<TabData>
+
+const closesItself = (data: TabData) => data.kind !== 'session' && data.kind !== 'file'
+
+/**
+ * Closes a tab the user closed, unless they keep a working session, or its
+ * file can't be saved, which the editor shows.
+ */
+async function closeTab(workspace: Workspace, projectId: string, tabId: string, data: TabData): Promise<void> {
+  if (data.kind === 'session' && !confirmCloseSession(data.agentSessionId)) return
+  if (data.kind === 'file') {
+    try {
+      await saveEditors(projectId, data.path)
+    } catch {
+      workspace.selectTab(tabId)
+      return
+    }
+  }
+  workspace.closeTab(tabId)
 }
 
 function release(projectId: string, tabId: string, data: TabData): void {
@@ -311,15 +330,20 @@ function renderTab(tab: Tab, props: React.HTMLAttributes<HTMLElement>) {
 
 function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLElement> }) {
   const workspace = useParentWorkspace<TabData>()
+  const project = useProject()
   return (
     <div
       {...props}
       onAuxClick={(event) => {
         props.onAuxClick?.(event)
-        if (event.button === 1 && mayClose(tab.data)) workspace?.closeTab(tab.id)
+        if (event.button === 1 && workspace) void closeTab(workspace, project.id, tab.id, tab.data)
       }}
       onKeyDown={(event) => {
-        if ((event.key === 'Delete' || event.key === 'Backspace') && event.target === event.currentTarget && !mayClose(tab.data)) return
+        if ((event.key === 'Delete' || event.key === 'Backspace') && event.target === event.currentTarget && !closesItself(tab.data)) {
+          event.preventDefault()
+          if (workspace) void closeTab(workspace, project.id, tab.id, tab.data)
+          return
+        }
         props.onKeyDown?.(event)
       }}
       className={`${props.className ?? ''} group relative before:absolute before:inset-y-1.5 before:hidden before:w-0.5 before:rounded-full before:bg-ring data-[drop-before]:before:-left-px data-[drop-before]:before:block data-[drop-after]:before:-right-px data-[drop-after]:before:block text-muted-foreground hover:text-foreground data-[tab-selected]:bg-background data-[tab-selected]:text-foreground text-ui flex h-9 max-w-56 cursor-default items-center gap-1.5 border-r pr-1 pl-3 data-[tab-selected]:-mb-px data-[tab-selected]:h-[37px] data-[tab-selected]:font-medium`}
@@ -351,7 +375,9 @@ function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLE
       )}
       <TabCloseButton
         onClick={(event) => {
-          if (!mayClose(tab.data)) event.preventDefault()
+          if (closesItself(tab.data)) return
+          event.preventDefault()
+          if (workspace) void closeTab(workspace, project.id, tab.id, tab.data)
         }}
         className="hover:bg-accent invisible flex size-5 items-center justify-center rounded group-hover:visible group-data-[tab-selected]:visible">
         <XIcon className="size-3.5" />
