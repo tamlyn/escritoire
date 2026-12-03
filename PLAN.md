@@ -5,8 +5,17 @@ The sequence covers everyday session and editor work before changes that affect 
 Each link opens a task brief with its scope and a way to check the outcome. Investigations can finish with a documented finding. Discuss substantial architecture choices before implementation. When a feature ships, move its requirements to [HISTORY.md](HISTORY.md) and update this index.
 
 ## Feature requests
+- support pasting images on mobile
+- tab title context menu: copy path
+- show actve subagents
+- don't put a max-height on tables in session output
+- escritoire CLI: use `esc` as an alias, open folders as new projects
+- terminal shortcut to start process in process manager
+- revert git changes right click menu in file tree, file tab title and file editor line
 
-- Send a first message to Claude, cancel it, try to edit it: "Couldn't find that message in Claude Code's transcript."
+## Bugs
+- Can't open a past Codex session that was the result of a /clear
+- On Linux, when i middle click a tab to close it, it pastes into the tab that receives focus
 
 ## Ideas
 - Show open file tabs on Mobile (or was there a reason this was not straightforward?)
