@@ -1,5 +1,5 @@
 import { CheckIcon } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { Fragment, type RefObject, useEffect, useRef, useState } from 'react'
 import {
   Confirmation,
   ConfirmationAction,
@@ -71,6 +71,8 @@ function Questions({
   onAnswer: (answers: QuestionAnswers | null) => void
 }) {
   const [choices, setChoices] = useState<Record<string, Choice>>({})
+  const scroller = useRef<HTMLDivElement>(null)
+  const moreBelow = useMoreBelow(scroller)
   const complete = questions.every((q) => answerFor(choices[q.question] ?? noChoice) !== '')
 
   function submit() {
@@ -83,18 +85,27 @@ function Questions({
   return (
     <div className="bg-card text-card-foreground flex flex-col rounded-lg border text-sm">
       {/* The card sits outside the transcript's scroller, so it scrolls itself rather than push the composer off screen. */}
-      <div className="max-h-[50dvh] overflow-y-auto overscroll-contain">
-        {questions.map((question, index) => (
-          <Fragment key={question.question}>
-            {index > 0 && <hr className="mx-4" />}
-            <QuestionField
-              question={question}
-              choice={choices[question.question] ?? noChoice}
-              onChange={(choice) => setChoices((current) => ({ ...current, [question.question]: choice }))}
-              onSubmit={submit}
-            />
-          </Fragment>
-        ))}
+      {/* iOS hides scrollbars, so a fade shows there's more. */}
+      <div
+        ref={scroller}
+        className={cn(
+          'max-h-[50dvh] overflow-y-auto overscroll-contain',
+          moreBelow && 'mask-b-from-[calc(100%-2.5rem)]',
+        )}
+      >
+        <div>
+          {questions.map((question, index) => (
+            <Fragment key={question.question}>
+              {index > 0 && <hr className="mx-4" />}
+              <QuestionField
+                question={question}
+                choice={choices[question.question] ?? noChoice}
+                onChange={(choice) => setChoices((current) => ({ ...current, [question.question]: choice }))}
+                onSubmit={submit}
+              />
+            </Fragment>
+          ))}
+        </div>
       </div>
       <div className="flex justify-end gap-2 border-t px-4 py-2">
         <Button variant="ghost" size="sm" onClick={() => onAnswer(null)}>
@@ -106,6 +117,27 @@ function Questions({
       </div>
     </div>
   )
+}
+
+/** Whether the element has content scrolled out of view below. */
+function useMoreBelow(ref: RefObject<HTMLElement | null>): boolean {
+  const [moreBelow, setMoreBelow] = useState(false)
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    // A pixel's slack, as scroll positions are fractional on high-density screens.
+    const update = () => setMoreBelow(element.scrollTop + element.clientHeight < element.scrollHeight - 1)
+    update()
+    element.addEventListener('scroll', update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    if (element.firstElementChild) observer.observe(element.firstElementChild)
+    return () => {
+      element.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [ref])
+  return moreBelow
 }
 
 /**
