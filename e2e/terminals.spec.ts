@@ -155,6 +155,8 @@ test('starts a supervised process from the escritoire command, and the process l
   // Typing the same command again finds the process rather than starting another.
   await page.getByRole('tab', { name: 'Terminal' }).click()
   await page.keyboard.type(`escritoire run node -e "setInterval(() => {}, 1000)"\n`)
+  // Its tab comes to the front once it has run; otherwise it could arrive after the stop below and start the process again.
+  await expect(page.getByRole('tab', { name: command, selected: true })).toBeVisible()
   await expect(processes.getByRole('listitem')).toHaveCount(1)
 
   await row.getByRole('button', { name: `Restart ${command}` }).click({ force: true })
