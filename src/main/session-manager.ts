@@ -151,10 +151,15 @@ export class SessionManager {
 
   async listPastSessions(projectId: string): Promise<PastSession[]> {
     const cwd = this.deps.projectPath(projectId)
-    const lists = await Promise.allSettled(
-      Object.values(this.deps.adapters).map((adapter) => adapter.listSessions(cwd)),
-    )
-    return lists.flatMap((r) => r.status === 'fulfilled' ? r.value : []).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+    const [records, ...lists] = await Promise.all([
+      this.deps.store.list(projectId),
+      ...Object.values(this.deps.adapters).map((adapter) => adapter.listSessions(cwd).catch(() => [])),
+    ])
+    // Agents can share a transcript store (DeepSeek's sessions are Claude Code's), so the IDE's record says whose a session is.
+    return lists
+      .flat()
+      .map((session) => ({ ...session, agent: records[session.agentSessionId]?.agent ?? session.agent }))
+      .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   }
 
   createSession(projectId: string, agent: AgentKind): Promise<SessionPointer> {

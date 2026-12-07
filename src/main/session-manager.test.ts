@@ -75,6 +75,27 @@ async function setup(history: Item[] = [], now?: () => number, choices?: Setting
 afterEach(() => { vi.useRealTimers() })
 
 describe('SessionManager', () => {
+  it('lists a past session as the agent the IDE started it with, when agents share a transcript store', async () => {
+    const claude = fakeAdapter().adapter
+    const deepseek = { ...fakeAdapter().adapter, kind: 'deepseek' as const, createSession: async () => 'shared-1' }
+    claude.listSessions = async () => [
+      { agent: 'claude', agentSessionId: 'shared-1', title: 'On DeepSeek', lastActiveAt: 2 },
+      { agent: 'claude', agentSessionId: 'elsewhere', title: 'Started in a terminal', lastActiveAt: 1 },
+    ]
+    const manager = new SessionManager({
+      adapters: { claude, deepseek },
+      store: new SessionStore(await mkdtemp(join(tmpdir(), 'escritoire-sessions-'))),
+      projectPath: () => '/work/project',
+      sessionTabs: async () => new Set(),
+      send: () => {},
+    })
+    await manager.createSession('p1', 'deepseek')
+
+    const past = await manager.listPastSessions('p1')
+
+    expect(past.map((s) => [s.agentSessionId, s.agent])).toEqual([['shared-1', 'deepseek'], ['elsewhere', 'claude']])
+  })
+
   it('starts a new session fresh, titled from its first message', async () => {
     const { manager, runs } = await setup()
     const pointer = await manager.createSession('p1', 'claude')

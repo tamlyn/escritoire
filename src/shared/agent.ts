@@ -4,7 +4,12 @@
  * See docs/agent-abstraction.md.
  */
 
-export type AgentKind = 'claude' | 'codex'
+export const agentKinds = ['claude', 'codex', 'deepseek'] as const
+
+/** `deepseek` is Claude Code on DeepSeek's API. */
+export type AgentKind = (typeof agentKinds)[number]
+
+export const isAgentKind = (value: unknown): value is AgentKind => agentKinds.includes(value as AgentKind)
 
 export type SessionPointer = { agent: AgentKind; agentSessionId: string }
 

@@ -1,5 +1,5 @@
 import { api, isDesktop } from '../api'
-import type { SessionTarget } from '../../../shared/agent'
+import { isAgentKind, type SessionTarget } from '../../../shared/agent'
 
 const pushSupported = !isDesktop && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
@@ -74,7 +74,7 @@ function sessionInUrl(): SessionTarget | null {
   const projectId = query.get('project')
   const agent = query.get('agent')
   const agentSessionId = query.get('session')
-  if (!projectId || !agentSessionId || (agent !== 'claude' && agent !== 'codex')) return null
+  if (!projectId || !agentSessionId || !isAgentKind(agent)) return null
   // Once only, so reloading doesn't go back to it.
   history.replaceState(null, '', '/')
   return { projectId, pointer: { agent, agentSessionId }, title: query.get('title') ?? '' }

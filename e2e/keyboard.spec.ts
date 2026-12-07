@@ -68,9 +68,10 @@ test('opens files, moves between tabs and runs actions from the keyboard', async
   await expect(page.getByRole('button', { name: 'New Claude session' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('button', { name: 'New terminal' })).toBeFocused()
   await page.keyboard.press('ArrowUp')
-  await expect(page.getByRole('button', { name: 'New Codex session' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'New DeepSeek session' })).toBeFocused()
 
   await close()
   await rm(root, { recursive: true, force: true })

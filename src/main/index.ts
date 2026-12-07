@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'e
 import icon from '../../build/icon.png?asset'
 import type { ApiConnection } from '../shared/api-client'
 import { codexAdapter } from './agents/codex'
+import { createDeepseekAdapter } from './agents/deepseek'
 import { createClaudeAdapter } from './agents/claude'
 import { type ApiServices, createApi, handleApi } from './api'
 import { ApiServer, type Connection, tokensMatch } from './api-server'
@@ -191,7 +192,7 @@ void app.whenReady().then(async () => {
     registerSupervisorTools(mcp, supervisor, projectId)
   })
   const sessions = new SessionManager({
-    adapters: { claude: createClaudeAdapter(), codex: codexAdapter },
+    adapters: { claude: createClaudeAdapter(), codex: codexAdapter, deepseek: createDeepseekAdapter() },
     store: sessionStore,
     defaults: settingDefaults,
     projectPath: (projectId) => projects.getProject(projectId).path,

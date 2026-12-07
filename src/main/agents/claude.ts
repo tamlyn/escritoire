@@ -20,8 +20,10 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import {
   type AgentEvent,
+  type AgentKind,
   applyEvent,
   emptySessionView,
+  type ModelChoice,
   type PendingRequest,
   type PermissionOption,
   type PlanLimit,
@@ -97,9 +99,21 @@ function ideOptions(ide: NonNullable<StartOptions['ide']>): {
   }
 }
 
-export function createClaudeAdapter(): AgentAdapter {
+/** Claude Code against another provider's Anthropic-compatible API. */
+export type ClaudeProvider = {
+  kind: AgentKind
+  /** Added to Claude Code's environment. Throws, with what to do, if the provider isn't set up. */
+  env(): Record<string, string>
+  models: ModelChoice[]
+}
+
+/**
+ * A provider's sessions are Claude Code's too, so Claude lists them; the
+ * session manager knows which ones the IDE started for the provider.
+ */
+export function createClaudeAdapter(provider?: ClaudeProvider): AgentAdapter {
   return {
-    kind: 'claude',
+    kind: provider?.kind ?? 'claude',
 
     createSession: async () => randomUUID(),
 
@@ -115,6 +129,7 @@ export function createClaudeAdapter(): AgentAdapter {
     },
 
     async listSessions(cwd) {
+      if (provider) return []
       const sessions = await listSessions({ dir: cwd })
       return sessions.map((s) => ({
         agent: 'claude',
@@ -133,6 +148,7 @@ export function createClaudeAdapter(): AgentAdapter {
     },
 
     settingChoices(cwd) {
+      if (provider) return Promise.resolve({ models: provider.models, permissionModes })
       choices ??= loadSettingChoices(cwd).catch((error: unknown) => {
         choices = undefined
         throw error
@@ -142,7 +158,7 @@ export function createClaudeAdapter(): AgentAdapter {
 
     listCommands: loadCommands,
 
-    start: (options, emit) => new ClaudeRun(options, emit),
+    start: (options, emit) => new ClaudeRun(options, emit, provider),
   }
 }
 
@@ -245,6 +261,7 @@ class ClaudeRun implements AgentRun {
   constructor(
     private readonly options: StartOptions,
     private readonly output: (event: AgentEvent) => void,
+    private readonly provider?: ClaudeProvider,
   ) {
     this.transcript = new ClaudeTranscript(options.cwd, options.usage)
     this.started = new Promise((resolve) => (this.markStarted = resolve))
@@ -340,6 +357,8 @@ class ClaudeRun implements AgentRun {
       // before writing one, and resuming an id it has never seen fails forever.
       const history = await getSessionMessages(this.options.agentSessionId, { dir: this.options.cwd }).catch(() => [])
       if (this.ended) return
+      // Replaces Claude Code's environment rather than adding to it.
+      const env = this.provider ? { ...process.env, ...this.provider.env() } : undefined
       const { model, effort, permissionMode } = this.options.settings
       this.query = query({
         prompt: this.input,
@@ -359,6 +378,7 @@ class ClaudeRun implements AgentRun {
           promptSuggestions: true,
           canUseTool: this.canUseTool,
           pathToClaudeCodeExecutable: claudeCodePath(),
+          ...(env ? { env } : {}),
           ...(this.options.ide ? ideOptions(this.options.ide) : {}),
         },
       })
@@ -465,6 +485,8 @@ class ClaudeRun implements AgentRun {
   }
 
   private async refreshLimits(): Promise<void> {
+    // The limits are the Claude plan's, which a provider's sessions don't use.
+    if (this.provider) return
     try {
       // Experimental, so may change shape or vanish with a Claude Code update.
       const usage = await this.query!.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })

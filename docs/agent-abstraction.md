@@ -35,6 +35,10 @@ A session is a **transcript of items**, a list of **pending requests** and a **s
 - **Conversation reset.** `/clear`, and leaving plan mode with cleared context, make Claude Code continue the same process as a new session with a new id (`conversation_reset`). The adapter emits `conversationReset`; `SessionManager` re-keys the session under the new id with a fresh record, so a later run resumes the new transcript rather than the old one, and the old record stays for resuming. The renderer's tab replaces itself with one for the new id. Verified live.
 - **Interruption.** Claude Code records an interruption as a `[Request interrupted by user…]` user message, live and in history; the adapter shows it as a notice.
 
+## DeepSeek
+
+The `deepseek` agent is the Claude adapter with a `ClaudeProvider` (`agents/deepseek.ts`): Claude Code's environment points it at DeepSeek's Anthropic-compatible API, and the model list is DeepSeek's rather than a probe's. It lists no sessions of its own, since Claude lists the same transcripts; `listPastSessions` takes a session's agent from the store's record where there is one.
+
 ## Sessions in main
 
 - **Identity is the agent's.** Claude's `query()` accepts a `sessionId`, so the IDE generates it when the tab is created; Codex's `thread/start` returns `thread.id` immediately. Everything is keyed by `(agent, agentSessionId)`, and a run that resets its conversation moves the session to the agent's new id. Each run asks Claude Code for the transcript first and resumes only if there is one, since a first run can fail before writing it; otherwise it starts with `sessionId`.

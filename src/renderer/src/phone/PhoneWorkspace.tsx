@@ -268,6 +268,7 @@ function ProjectHome({ projectId, onOpen }: { projectId: string; onOpen: Show })
       <div className="flex flex-col">
         <NewSessionButton agent="claude" starting={starting} onStart={(agent) => void start(agent)} />
         <NewSessionButton agent="codex" starting={starting} onStart={(agent) => void start(agent)} />
+        <NewSessionButton agent="deepseek" starting={starting} onStart={(agent) => void start(agent)} />
         <NewTerminalButton onClick={startTerminal} />
         <button type="button" onClick={() => onOpen(files)} className={startButton}>
           <FolderTreeIcon className="text-muted-foreground size-4" />

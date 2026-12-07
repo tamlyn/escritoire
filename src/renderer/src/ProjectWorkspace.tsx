@@ -143,6 +143,7 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
   })
   useCommand({ id: 'new-claude-session', title: 'New Claude session', run: () => workspaceRef.current?.addTab(createStartingTab('claude')) })
   useCommand({ id: 'new-codex-session', title: 'New Codex session', run: () => workspaceRef.current?.addTab(createStartingTab('codex')) })
+  useCommand({ id: 'new-deepseek-session', title: 'New DeepSeek session', run: () => workspaceRef.current?.addTab(createStartingTab('deepseek')) })
   useCommand({ id: 'new-terminal', title: 'New terminal', run: () => workspaceRef.current?.addTab(createTerminalTab()) })
   useCommand({ id: 'git', title: 'Show git history', run: () => workspaceRef.current?.addTab(createGitTab()) })
 

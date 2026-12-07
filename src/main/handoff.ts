@@ -1,8 +1,11 @@
 import type { AgentKind, Item, SessionPointer } from '../shared/agent'
 import { rewarmPrompt } from './agents/types'
 
+const claudeTranscript = (id: string) => `\`${id}.jsonl\` under \`~/.claude/projects/\``
+
 const transcripts: Record<AgentKind, (id: string) => string> = {
-  claude: (id) => `\`${id}.jsonl\` under \`~/.claude/projects/\``,
+  claude: claudeTranscript,
+  deepseek: claudeTranscript,
   codex: (id) => `the rollout ending \`${id}.jsonl\` under \`~/.codex/sessions/\``,
 }
 

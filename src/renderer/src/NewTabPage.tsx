@@ -58,6 +58,7 @@ export function NewTabPage({ tab }: { tab: Tab }) {
         <div className="flex flex-col gap-0.5">
           <NewSessionButton agent="claude" starting={starting} onStart={(agent) => void start(agent)} autoFocus />
           <NewSessionButton agent="codex" starting={starting} onStart={(agent) => void start(agent)} />
+          <NewSessionButton agent="deepseek" starting={starting} onStart={(agent) => void start(agent)} />
           <NewTerminalButton onClick={() => replaceWith(createTerminalTab())} />
           <button
             type="button"

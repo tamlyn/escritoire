@@ -12,6 +12,8 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 - escritoire CLI: use `esc` as an alias, open folders as new projects
 - terminal shortcut to start process in process manager
 - revert git changes right click menu in file tree, file tab title and file editor line
+- file tree context menu create folder
+- support "back" on mobile
 
 ## Bugs
 - Can't open a past Codex session that was the result of a /clear
