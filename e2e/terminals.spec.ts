@@ -159,13 +159,16 @@ test('starts a supervised process from the escritoire command, and the process l
   await expect(page.getByRole('tab', { name: command, selected: true })).toBeVisible()
   await expect(processes.getByRole('listitem')).toHaveCount(1)
 
-  await row.getByRole('button', { name: `Restart ${command}` }).click({ force: true })
+  // The row's buttons only appear on hover.
+  await expect(row.getByRole('button', { name: `Restart ${command}` })).toHaveCount(0)
+  await row.hover()
+  await row.getByRole('button', { name: `Restart ${command}` }).click()
   await expect(row.getByLabel('Running')).toBeVisible()
-  await row.getByRole('button', { name: `Stop ${command}` }).click({ force: true })
+  await row.getByRole('button', { name: `Stop ${command}` }).click()
   await expect(row.getByRole('button', { name: `Start ${command}` })).toBeVisible()
   await expect(row.getByLabel('Running')).toHaveCount(0)
   await expect(row.getByRole('button', { name: `Restart ${command}` })).toHaveCount(0)
-  await row.getByRole('button', { name: `Start ${command}` }).click({ force: true })
+  await row.getByRole('button', { name: `Start ${command}` }).click()
   await expect(row.getByLabel('Running')).toBeVisible()
 
   await close()

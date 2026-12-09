@@ -22,7 +22,7 @@ export function ProcessList({ onOpen }: { onOpen: (process: ProcessInfo) => void
               type="button"
               onClick={() => onOpen(process)}
               title={process.cwd ? `${process.command} (in ${process.cwd})` : process.command}
-              className="flex h-[26px] min-w-0 flex-1 items-center gap-2 pl-3 text-left"
+              className="flex h-[26px] min-w-0 flex-1 items-center gap-2 overflow-hidden pl-3 text-left"
             >
               <span className="flex w-2 shrink-0 justify-center">
                 <ProcessStatusDot process={process} />
@@ -30,32 +30,36 @@ export function ProcessList({ onOpen }: { onOpen: (process: ProcessInfo) => void
               <span className={`truncate ${process.status === 'running' ? '' : 'text-muted-foreground'}`}>
                 {process.command}
               </span>
-              {process.cwd && <span className="text-muted-foreground shrink-0 text-xs">{process.cwd}</span>}
+              {/* Gives up its width long before the command does, which identifies the process. */}
+              {process.cwd && <span className="text-muted-foreground min-w-0 shrink-[100] truncate text-xs">{process.cwd}</span>}
             </button>
             {process.ports.length > 0 && (
               <span className="flex shrink-0 gap-1.5 px-1">
                 <ProcessPorts ports={process.ports} />
               </span>
             )}
-            {process.status === 'running' ? (
-              <>
-                <RowButton label="Restart" command={process.command} onClick={() => api.restartProcess(project.id, process.id)}>
-                  <RotateCwIcon className="size-3.5" />
-                </RowButton>
-                <RowButton label="Stop" command={process.command} onClick={() => api.stopProcess(project.id, process.id)}>
-                  <SquareIcon className="size-3.5" />
-                </RowButton>
-              </>
-            ) : (
-              <>
-                <RowButton label="Start" command={process.command} onClick={() => api.startProcess(project.id, process.task ? { task: process.task } : { command: process.command, cwd: process.cwd })}>
-                  <PlayIcon className="size-3.5" />
-                </RowButton>
-                <RowButton label="Remove" command={process.command} onClick={() => api.removeProcess(project.id, process.id)}>
-                  <XIcon className="size-3.5" />
-                </RowButton>
-              </>
-            )}
+            {/* Takes no room until wanted; keyboard focus in the row reveals it so tabbing reaches it. */}
+            <span className="hidden shrink-0 group-hover:flex group-has-focus-visible:flex pointer-coarse:flex">
+              {process.status === 'running' ? (
+                <>
+                  <RowButton label="Restart" command={process.command} onClick={() => api.restartProcess(project.id, process.id)}>
+                    <RotateCwIcon className="size-3.5" />
+                  </RowButton>
+                  <RowButton label="Stop" command={process.command} onClick={() => api.stopProcess(project.id, process.id)}>
+                    <SquareIcon className="size-3.5" />
+                  </RowButton>
+                </>
+              ) : (
+                <>
+                  <RowButton label="Start" command={process.command} onClick={() => api.startProcess(project.id, process.task ? { task: process.task } : { command: process.command, cwd: process.cwd })}>
+                    <PlayIcon className="size-3.5" />
+                  </RowButton>
+                  <RowButton label="Remove" command={process.command} onClick={() => api.removeProcess(project.id, process.id)}>
+                    <XIcon className="size-3.5" />
+                  </RowButton>
+                </>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -65,7 +69,6 @@ export function ProcessList({ onOpen }: { onOpen: (process: ProcessInfo) => void
 
 type RowButtonProps = { label: string; command: string; onClick: () => Promise<unknown>; children: React.ReactNode }
 
-/** Shown on hover or focus, so the list stays calm; always on touch. */
 function RowButton({ label, command, onClick, children }: RowButtonProps) {
   return (
     <button
@@ -73,7 +76,7 @@ function RowButton({ label, command, onClick, children }: RowButtonProps) {
       aria-label={`${label} ${command}`}
       title={label}
       onClick={() => void onClick().catch(console.error)}
-      className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center rounded"
     >
       {children}
     </button>
