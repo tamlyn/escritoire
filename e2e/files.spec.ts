@@ -434,6 +434,13 @@ test('drops a tree file between tabs and into a split like an open tab', async (
     const bottom = (await page.locator('[data-tabset-id]', { has: tab('f.txt') }).boundingBox())!
     expect(bottom.width).toBeCloseTo(whole.width, -1)
     expect(bottom.y).toBeGreaterThan(whole.y + whole.height / 2)
+
+    const newTab = page.getByTitle(/^New tab/).first()
+    await newTab.dragTo(layout, { targetPosition: { x: 4, y: whole.height / 2 } })
+    await expect(panels).toHaveCount(5)
+    const leftmost = page.locator('[data-tabset-id]', { has: tab('New tab') })
+    await expect(leftmost.getByRole('tab')).toHaveText(['New tab'])
+    await expect(leftmost.getByRole('button', { name: 'New Claude session' })).toBeFocused()
   } finally {
     await close()
     await rm(root, { recursive: true, force: true })

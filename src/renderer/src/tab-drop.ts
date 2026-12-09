@@ -1,8 +1,14 @@
 import type { TabDropTarget, WorkspaceImperativeHandle } from 'react-resizable-panels'
 import { tabsetsIn } from './layout-tree'
-import { createFileTab, type TabData } from './tabs'
+import type { Tab, TabData } from './tabs'
 
-export const treeFileDragType = 'application/x-escritoire-tree-file'
+/** A drag that opens a new tab where it drops (a file from the tree, the new tab button), carrying the tab as JSON. */
+export const newTabDragType = 'application/x-escritoire-new-tab'
+
+export function startNewTabDrag(event: React.DragEvent, tab: Tab) {
+  event.dataTransfer.setData(newTabDragType, JSON.stringify(tab))
+  event.dataTransfer.effectAllowed = 'copy'
+}
 
 type Workspace = WorkspaceImperativeHandle<TabData>
 type Area = { left: number; top: number; width: number; height: number }
@@ -11,7 +17,7 @@ type Placement = { target: TabDropTarget; area: Area }
 const edges = ['left', 'right', 'top', 'bottom'] as const
 
 /** The workspace's native hit areas, expressed as targets for its public moveTab API. */
-export function fileTabPlacement(workspace: Workspace, root: HTMLElement, element: Element, x: number, y: number): Placement | undefined {
+export function tabPlacement(workspace: Workspace, root: HTMLElement, element: Element, x: number, y: number): Placement | undefined {
   const tabset = element.closest<HTMLElement>('[data-tabset-id]')
   const tabsetId = tabset?.dataset.tabsetId
   const model = workspace.getModel()
@@ -63,8 +69,8 @@ function edgeArea({ left, top, width, height }: Area, edge: typeof edges[number]
   return { left, top: edge === 'top' ? top : top + height - size, width, height: size }
 }
 
-export function dropFileTab(workspace: Workspace, path: string, target: TabDropTarget) {
-  const tab = createFileTab(path)
+/** Opens a dropped tab at the target, or moves it there if it's already open (a file's tab has a stable id). */
+export function dropTab(workspace: Workspace, tab: Tab, target: TabDropTarget) {
   const existing = [...tabsetsIn(workspace.getModel())].some((tabset) => tabset.tabs.some(({ id }) => id === tab.id))
   if (existing) {
     workspace.moveTab(tab.id, target)

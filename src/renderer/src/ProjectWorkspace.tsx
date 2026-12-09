@@ -21,7 +21,7 @@ import {
 import { api } from './api'
 import { saveEditors } from './file/open-editors'
 import { FileTree } from './FileTree'
-import { dropFileTab, fileTabPlacement, treeFileDragType } from './file-tab-drop'
+import { dropTab, newTabDragType, startNewTabDrag, tabPlacement } from './tab-drop'
 import { FileActionsProvider, useFileActions } from './file-actions'
 import { diffSide } from './git/DiffTab'
 import { GitStatusRow } from './git/GitStatusRow'
@@ -66,8 +66,7 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
   const [model, setModel] = useState<WorkspaceModelInput<TabData> | null>(null)
   const workspaceRef = useWorkspaceRef<TabData>()
   const workspaceElement = useRef<HTMLDivElement>(null)
-  const draggedFile = useRef<string | null>(null)
-  const [fileDrop, setFileDrop] = useState<ReturnType<typeof fileTabPlacement>>()
+  const [tabDrop, setTabDrop] = useState<ReturnType<typeof tabPlacement>>()
   const openFile = (path: string) => workspaceRef.current?.addTab(createFileTab(path))
   useImperativeHandle(ref, () => ({
     openFile,
@@ -147,26 +146,22 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
   useCommand({ id: 'new-terminal', title: 'New terminal', run: () => workspaceRef.current?.addTab(createTerminalTab()) })
   useCommand({ id: 'git', title: 'Show git history', run: () => workspaceRef.current?.addTab(createGitTab()) })
 
-  function stopFileDrag() {
-    draggedFile.current = null
-    setFileDrop(undefined)
-  }
+  const stopTabDrag = () => setTabDrop(undefined)
 
-  function fileDrag(event: DragEvent<HTMLDivElement>, dropping: boolean) {
-    const path = draggedFile.current
+  function tabDrag(event: DragEvent<HTMLDivElement>, dropping: boolean) {
     const workspace = workspaceRef.current
     const element = workspaceElement.current
-    if (!path || !workspace || !element || !event.dataTransfer.types.includes(treeFileDragType)) return
+    if (!workspace || !element || !event.dataTransfer.types.includes(newTabDragType)) return
     const placement = event.target instanceof Element
-      ? fileTabPlacement(workspace, element, event.target, event.clientX, event.clientY)
+      ? tabPlacement(workspace, element, event.target, event.clientX, event.clientY)
       : undefined
     event.preventDefault()
     event.stopPropagation()
     if (dropping) {
-      stopFileDrag()
-      if (placement) dropFileTab(workspace, path, placement.target)
+      stopTabDrag()
+      if (placement) dropTab(workspace, JSON.parse(event.dataTransfer.getData(newTabDragType)) as Tab, placement.target)
     } else {
-      setFileDrop(placement)
+      setTabDrop(placement)
       event.dataTransfer.dropEffect = placement ? 'copy' : 'none'
     }
   }
@@ -197,12 +192,8 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
                 <FileTree
                   onOpenFile={openFile}
                   drag={{
-                    onDragStart: (event, path) => {
-                      draggedFile.current = path
-                      event.dataTransfer.setData(treeFileDragType, path)
-                      event.dataTransfer.effectAllowed = 'copy'
-                    },
-                    onDragEnd: stopFileDrag,
+                    onDragStart: (event, path) => startNewTabDrag(event, createFileTab(path)),
+                    onDragEnd: stopTabDrag,
                   }}
                   onOpenDiff={(request) => workspaceRef.current?.addTab(createDiffTab(request))}
                 />
@@ -215,11 +206,12 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
           <Panel id="tabs">
             <div
               className="relative size-full"
-              onDragOverCapture={(event) => fileDrag(event, false)}
-              onDropCapture={(event) => fileDrag(event, true)}
+              onDragOverCapture={(event) => tabDrag(event, false)}
+              onDropCapture={(event) => tabDrag(event, true)}
               onDragLeave={(event) => {
-                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFileDrop(undefined)
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) stopTabDrag()
               }}
+              onDragEnd={stopTabDrag}
             >
               <Workspace<TabData>
                 elementRef={workspaceElement}
@@ -244,15 +236,15 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
                 renderEmptyTabset={renderEmpty}
                 tabRemovalSelectionBehavior="recent"
               />
-              {fileDrop && workspaceElement.current && (
+              {tabDrop && workspaceElement.current && (
                 <div
                   aria-hidden
                   className="border-ring/60 bg-ring/20 pointer-events-none absolute z-20 rounded-sm border"
                   style={{
-                    left: fileDrop.area.left - workspaceElement.current.getBoundingClientRect().left,
-                    top: fileDrop.area.top - workspaceElement.current.getBoundingClientRect().top,
-                    width: fileDrop.area.width,
-                    height: fileDrop.area.height,
+                    left: tabDrop.area.left - workspaceElement.current.getBoundingClientRect().left,
+                    top: tabDrop.area.top - workspaceElement.current.getBoundingClientRect().top,
+                    width: tabDrop.area.width,
+                    height: tabDrop.area.height,
                   }}
                 />
               )}
@@ -416,9 +408,11 @@ function NewTabButton() {
   return (
     <button
       type="button"
-      title={`New tab (${shortcutLabel(newTabShortcut)})`}
+      title={`New tab (${shortcutLabel(newTabShortcut)}), or drag to place it`}
       className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-6 items-center justify-center rounded"
       onClick={() => tabset?.addTab(createEmptyTab())}
+      draggable
+      onDragStart={(event) => startNewTabDrag(event, createEmptyTab())}
     >
       <PlusIcon className="size-4" />
     </button>
