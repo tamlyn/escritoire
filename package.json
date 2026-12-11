@@ -17,7 +17,7 @@
     "memory": "node scripts/memory.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.322",
+    "@anthropic-ai/claude-agent-sdk": "0.3.341",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@parcel/watcher": "^2.6.0",
     "@xterm/addon-serialize": "0.14.0",

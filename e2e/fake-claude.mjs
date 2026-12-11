@@ -36,7 +36,7 @@ const models = [
 function control(requestId, request) {
   switch (request.subtype) {
     case 'initialize':
-      return respond(requestId, { commands: [], agents: [], models, account: {}, output_style: 'default', available_output_styles: ['default'] })
+      return respond(requestId, { commands: [], agents: [], models, account: {}, output_style: 'default', available_output_styles: ['default'], mcp_servers_applied: true })
     case 'set_permission_mode':
       permissionMode = request.mode
       send({ type: 'system', subtype: 'status', status: null, permissionMode, session_id: sessionId, uuid: randomUUID() })
