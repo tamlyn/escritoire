@@ -122,12 +122,55 @@ describe('ClaudeTranscript', () => {
       user('u3', '<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>'),
       user('u4', '<local-command-stdout></local-command-stdout>'),
       user('u5', '<command-message>daily-health</command-message>\n<command-name>/daily-health</command-name>\n<command-args>today</command-args>'),
+      user('u6', '<local-command-stdout>Running in the background as @code-review</local-command-stdout>\n<forked-skill-launch>{"agentId":"a1"}</forked-skill-launch>'),
     ])
     expect(items).toEqual([
       { kind: 'userMessage', id: 'u1', text: '/model sonnet' },
       { kind: 'notice', id: 'u2', level: 'info', text: 'Set model to `Sonnet 5.5`' },
       { kind: 'userMessage', id: 'u3', text: '/compact' },
       { kind: 'userMessage', id: 'u5', text: '/daily-health today' },
+      { kind: 'notice', id: 'u6', level: 'info', text: 'Running in the background as @code-review' },
+    ])
+  })
+
+  it('nests each run of a forked skill under its own item until its reply', () => {
+    const forked = (agentId: string, message: object) => ({ ...message, parent_tool_use_id: 'forked-command-review', agent_id: agentId })
+    const reply = (id: string) => ({
+      type: 'assistant',
+      uuid: id,
+      parent_tool_use_id: null,
+      message: { id, model: '<synthetic>', content: [{ type: 'text', text: 'Reviewed' }] },
+    })
+    const view = foldView([
+      { type: 'user', uuid: 'u1', message: { role: 'user', content: '/review' }, parent_tool_use_id: null },
+      forked('a1', { type: 'user', uuid: 'u2', message: { role: 'user', content: [{ type: 'text', text: 'Skill prompt' }] } }),
+      forked('a1', {
+        type: 'assistant',
+        message: {
+          id: 'msg_1',
+          model: 'claude-opus-5-5',
+          content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'git diff' } }],
+          usage: { input_tokens: 50_000, output_tokens: 10 },
+        },
+      }),
+    ])
+    expect(view.items).toEqual([
+      { kind: 'userMessage', id: 'u1', text: '/review' },
+      { kind: 'toolCall', id: 'a1', status: 'running', title: 'Skill: review', view: { type: 'generic', name: 'Skill', input: { skill: 'review' } } },
+      expect.objectContaining({ kind: 'toolCall', id: 'toolu_1', parentId: 'a1', status: 'running' }),
+    ])
+    expect(view.usage).toBeUndefined()
+
+    const items = fold([
+      forked('a1', { type: 'user', uuid: 'u2', message: { role: 'user', content: [{ type: 'text', text: 'Skill prompt' }] } }),
+      reply('r1'),
+      forked('a2', { type: 'user', uuid: 'u3', message: { role: 'user', content: [{ type: 'text', text: 'Skill prompt' }] } }),
+      { type: 'result', subtype: 'error_during_execution', modelUsage: {} },
+    ])
+    expect(items.map((item) => [item.id, 'status' in item ? item.status : item.kind])).toEqual([
+      ['a1', 'completed'],
+      ['r1#0', 'agentMessage'],
+      ['a2', 'failed'],
     ])
   })
 

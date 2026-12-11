@@ -20,6 +20,8 @@ const minute = 60_000
 
 export const exitPlanMode = 'ExitPlanMode'
 
+export const forkedCommandPrefix = 'forked-command-'
+
 export function planItem(id: string, input: Record<string, unknown>): Item {
   return {
     kind: 'plan',
@@ -52,6 +54,7 @@ export class ClaudeTranscript {
   private tasks: { id: string; type: string; description: string }[] = []
   /** The tool that started each task, which names it better than its type: a monitor is a shell task. */
   private readonly taskTools = new Map<string, string>()
+  private readonly runningForks = new Set<string>()
 
   constructor(
     private readonly cwd: string,
@@ -59,25 +62,67 @@ export class ClaudeTranscript {
   ) {}
 
   map(message: Message | SDKMessage): AgentEvent[] {
-    const parentId = (message as Message).parent_tool_use_id as string | null | undefined
+    const parent = (message as Message).parent_tool_use_id as string | null | undefined
+    const agentId = (message as Message).agent_id
+    if (parent?.startsWith(forkedCommandPrefix) && typeof agentId === 'string') {
+      return [...this.startFork(agentId, parent.slice(forkedCommandPrefix.length)), ...this.mapMessage(message, agentId)]
+    }
+    const forkEnded = !parent && ['assistant', 'user', 'result'].includes(message.type)
+    return [
+      ...(forkEnded ? this.endForks(message.type === 'result' && (message as Message).subtype !== 'success') : []),
+      ...this.mapMessage(message, parent ?? undefined),
+    ]
+  }
+
+  /**
+   * A skill that runs as a fork has no tool call of its own: Claude Code gives
+   * its messages a made-up parent, the same for every run of the skill. Its
+   * subagent stands in, so each run nests under its own item.
+   */
+  private startFork(agentId: string, skill: string): AgentEvent[] {
+    if (this.toolCalls.has(agentId)) return []
+    const item: ToolCall = {
+      kind: 'toolCall',
+      id: agentId,
+      status: 'running',
+      title: `Skill: ${skill}`,
+      view: { type: 'generic', name: 'Skill', input: { skill } },
+    }
+    this.toolCalls.set(agentId, item)
+    this.runningForks.add(agentId)
+    return [upsert(item)]
+  }
+
+  /** A fork's reply ends it, as anything else the main conversation does would. */
+  private endForks(failed: boolean): AgentEvent[] {
+    const events = [...this.runningForks].map((id) => {
+      const item = withResult(this.toolCalls.get(id)!, failed, '')
+      this.toolCalls.set(id, item)
+      return upsert(item)
+    })
+    this.runningForks.clear()
+    return events
+  }
+
+  private mapMessage(message: Message | SDKMessage, parentId: string | undefined): AgentEvent[] {
     switch (message.type) {
       case 'stream_event':
-        return this.mapStreamEvent((message as Message).event as Block, parentId ?? undefined)
+        return this.mapStreamEvent((message as Message).event as Block, parentId)
       case 'assistant': {
         const apiMessage = (message as Message).message as ApiMessage
         // Claude Code reports a failed request as a reply of its own, with no usage worth showing.
         if (apiMessage.model === syntheticModel) {
           return isApiError(message as Message)
             ? [upsert({ kind: 'notice', id: (message as Message).uuid as string, level: 'error', text: textOf(apiMessage) })]
-            : this.mapAssistant(apiMessage, parentId ?? undefined)
+            : this.mapAssistant(apiMessage, parentId)
         }
         return [
-          ...this.mapAssistant(apiMessage, parentId ?? undefined),
+          ...this.mapAssistant(apiMessage, parentId),
           ...(parentId ? [] : this.mapUsage(apiMessage, (message as Message).timestamp)),
         ]
       }
       case 'user':
-        return this.mapUser(message as Message, parentId ?? undefined)
+        return this.mapUser(message as Message, parentId)
       case 'system':
         return this.mapSystem(message as Message)
       case 'result':
@@ -337,7 +382,8 @@ function userItem(id: string, text: string, images: ImageAttachment[]): Item | n
     const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? ''
     return { kind: 'userMessage', id, text: `/${command[1]} ${args}`.trim() }
   }
-  const output = /^<local-command-(stdout|stderr)>([\s\S]*)<\/local-command-\1>$/.exec(text)
+  // A skill forked into the background follows its output with details of the launch.
+  const output = /^<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>/.exec(text)
   if (output) {
     const outputText = output[2]!.trim()
     return outputText ? { kind: 'notice', id, level: output[1] === 'stderr' ? 'error' : 'info', text: outputText } : null

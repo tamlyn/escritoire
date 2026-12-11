@@ -36,6 +36,7 @@ import {
 } from '../../shared/agent'
 import { readOnlyTools } from '../ide-tools'
 import { AsyncQueue } from './async-queue'
+import { loadClaudeHistory } from './claude-history'
 import { ClaudeTranscript, exitPlanMode, isApiError, isInterruption, type Message, notice, planItem, toolView, upsert } from './claude-transcript'
 import type { AgentAdapter, AgentRun, StartOptions } from './types'
 
@@ -140,9 +141,9 @@ export function createClaudeAdapter(provider?: ClaudeProvider): AgentAdapter {
     },
 
     async loadHistory(agentSessionId, cwd) {
-      const messages = await getSessionMessages(agentSessionId, { dir: cwd })
+      const messages = await loadClaudeHistory(agentSessionId, cwd)
       const transcript = new ClaudeTranscript(cwd)
-      const events = messages.flatMap((m) => transcript.map(m as unknown as Message))
+      const events = messages.flatMap((m) => transcript.map(m))
       const { items, usage } = events.reduce(applyEvent, emptySessionView)
       return { items, usage }
     },
