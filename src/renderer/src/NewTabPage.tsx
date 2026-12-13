@@ -5,7 +5,7 @@ import { type AgentKind, maxPastSessions, type PastSession } from '../../shared/
 import { api } from './api'
 import { useFileActions } from './file-actions'
 import { useProject } from './project-context'
-import { NewSessionButton, NewTerminalButton, PastSessionRow, startButton, useStartSession } from './session/StartSession'
+import { NewSessionButtons, NewTerminalButton, PastSessionRow, startButton, useStartSession } from './session/StartSession'
 import { modifierLabel } from './shortcuts'
 import { createEmptyTab, createFileTab, createSessionTab, createTerminalTab, type Tab, type TabData } from './tabs'
 
@@ -56,9 +56,7 @@ export function NewTabPage({ tab }: { tab: Tab }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-[540px] flex-col gap-7 px-6 py-16" onKeyDown={moveFocusWithArrows}>
         <div className="flex flex-col gap-0.5">
-          <NewSessionButton agent="claude" starting={starting} onStart={(agent) => void start(agent)} autoFocus />
-          <NewSessionButton agent="codex" starting={starting} onStart={(agent) => void start(agent)} />
-          <NewSessionButton agent="deepseek" starting={starting} onStart={(agent) => void start(agent)} />
+          <NewSessionButtons starting={starting} onStart={(agent) => void start(agent)} autoFocus />
           <NewTerminalButton onClick={() => replaceWith(createTerminalTab())} />
           <button
             type="button"

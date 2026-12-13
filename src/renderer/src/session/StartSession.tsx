@@ -1,6 +1,6 @@
 import { LoaderCircleIcon, MessageSquarePlusIcon, SquareTerminalIcon } from 'lucide-react'
 import { useState } from 'react'
-import type { AgentKind, PastSession, SessionPointer } from '../../../shared/agent'
+import { type AgentKind, agentKinds, type PastSession, type SessionPointer } from '../../../shared/agent'
 import { api, errorMessage } from '../api'
 import { relativeTime } from '../lib/time'
 
@@ -29,11 +29,22 @@ export function useStartSession(projectId: string, onStarted: (pointer: SessionP
   return { starting, startError, start }
 }
 
-export function NewSessionButton({ agent, starting, onStart, autoFocus = false }: {
-  agent: AgentKind
+/** A button per agent, the first focused if `autoFocus`. */
+export function NewSessionButtons({ starting, onStart, autoFocus = false }: {
   starting: AgentKind | null
   onStart: (agent: AgentKind) => void
   autoFocus?: boolean
+}) {
+  return agentKinds.map((agent, index) => (
+    <NewSessionButton key={agent} agent={agent} starting={starting} onStart={onStart} autoFocus={autoFocus && index === 0} />
+  ))
+}
+
+function NewSessionButton({ agent, starting, onStart, autoFocus }: {
+  agent: AgentKind
+  starting: AgentKind | null
+  onStart: (agent: AgentKind) => void
+  autoFocus: boolean
 }) {
   return (
     <button type="button" autoFocus={autoFocus} disabled={starting !== null} onClick={() => onStart(agent)} className={startButton}>

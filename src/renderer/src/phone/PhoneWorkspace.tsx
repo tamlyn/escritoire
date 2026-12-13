@@ -10,7 +10,7 @@ import { FileTree } from '../FileTree'
 import { ProjectContext } from '../project-context'
 import { SessionIndicator } from '../session/SessionIndicator'
 import { SessionView } from '../session/SessionView'
-import { NewSessionButton, NewTerminalButton, PastSessionRow, startButton, useStartSession } from '../session/StartSession'
+import { NewSessionButtons, NewTerminalButton, PastSessionRow, startButton, useStartSession } from '../session/StartSession'
 import { confirmCloseSession, useSessionClosed, useSessionSummaries, useSessionSummary } from '../sessions'
 import { TabErrorBoundary } from '../TabErrorBoundary'
 import { createTerminalTab } from '../tabs'
@@ -266,9 +266,7 @@ function ProjectHome({ projectId, onOpen }: { projectId: string; onOpen: Show })
         </Section>
       )}
       <div className="flex flex-col">
-        <NewSessionButton agent="claude" starting={starting} onStart={(agent) => void start(agent)} />
-        <NewSessionButton agent="codex" starting={starting} onStart={(agent) => void start(agent)} />
-        <NewSessionButton agent="deepseek" starting={starting} onStart={(agent) => void start(agent)} />
+        <NewSessionButtons starting={starting} onStart={(agent) => void start(agent)} />
         <NewTerminalButton onClick={startTerminal} />
         <button type="button" onClick={() => onOpen(files)} className={startButton}>
           <FolderTreeIcon className="text-muted-foreground size-4" />
