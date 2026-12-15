@@ -1,4 +1,5 @@
 import {
+  getSessionInfo,
   getSessionMessages,
   getSubagentMessages,
   importSessionToStore,
@@ -26,6 +27,8 @@ export type Subagent = { agentId: string; entries: Entry[] }
  * are live.
  */
 export async function loadClaudeHistory(agentSessionId: string, cwd: string): Promise<Message[]> {
+  // A new session has no transcript until its first turn, and importing one that doesn't exist throws.
+  if (!(await getSessionInfo(agentSessionId, { dir: cwd }))) return []
   // Read raw, so the local commands' entries can be found too.
   const main = memoryStore()
   await importSessionToStore(agentSessionId, main, { dir: cwd, includeSubagents: false })

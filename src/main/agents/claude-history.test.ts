@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
-import { withLocalCommands } from './claude-history'
+import { loadClaudeHistory, withLocalCommands } from './claude-history'
 
 const user = (uuid: string, content: string, promptId: string) => ({
   type: 'user',
@@ -67,5 +69,11 @@ describe('withLocalCommands', () => {
     )
     expect(messages.map((message) => message.uuid)).toEqual(['u1', 'o1'])
     expect(messages[1]!.type).toBe('user')
+  })
+})
+
+describe('loadClaudeHistory', () => {
+  it('has no history for a session before its first turn', async () => {
+    expect(await loadClaudeHistory(randomUUID(), tmpdir())).toEqual([])
   })
 })
