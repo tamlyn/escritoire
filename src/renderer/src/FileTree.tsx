@@ -10,7 +10,7 @@ import {
   ContextMenuTrigger,
 } from './components/ui/context-menu'
 import { CopyPathItems } from './CopyPathItems'
-import { useFileActions } from './file-actions'
+import { RevertChangesItem, useFileActions } from './file-actions'
 import { useDirectory } from './files'
 import { useGitSummary } from './git/git'
 import { fileStatuses, pathStatus, statusColours, statusNames } from './git/status'
@@ -191,7 +191,8 @@ function Entry({
               {request.staged ? 'View staged changes' : 'View changes'}
             </ContextMenuItem>
           ))}
-          {diffs.length > 0 && <ContextMenuSeparator />}
+          {!entry.isDirectory && <RevertChangesItem path={entry.path} />}
+          {(diffs.length > 0 || (!entry.isDirectory && status !== undefined && status !== '!')) && <ContextMenuSeparator />}
           <ContextMenuItem
             onSelect={menu.after(() => actions.newFile(entry.isDirectory ? entry.path : parentPath(entry.path)))}
           >

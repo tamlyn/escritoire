@@ -10,6 +10,7 @@ import {
   ContextMenu,
   ContextMenuCheckboxItem,
   ContextMenuContent,
+  ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
@@ -20,7 +21,7 @@ import { api, subscribe } from '../api'
 import { openEditor } from './open-editors'
 import { runCommandKey } from '../commands'
 import { blameGutter } from './blame'
-import { changeMarkers } from './change-markers'
+import { changeMarkers, revertChangeAt } from './change-markers'
 import { changeFromDisk, editorTheme, loadLanguage } from './editor'
 import { FileDocument } from './file-document'
 import { findPanel } from './find-panel'
@@ -226,6 +227,14 @@ export function Editor({
   }, [blame, projectId, path])
 
   const menu = useMenuActions()
+  // The line right-clicked, if a change is marked on it, whether in the text or the gutter.
+  const [changedLine, setChangedLine] = useState<number | null>(null)
+
+  function revertChange(line: number) {
+    const view = viewRef.current
+    const change = view && revertChangeAt(view.state, line)
+    if (change) view.dispatch({ changes: change, userEvent: 'revert' })
+  }
   const runningKey = runningTasks.join('\0')
   useEffect(() => {
     viewRef.current?.dispatch({ effects: setRunningTasks.of(new Set(runningTasks)) })
@@ -240,9 +249,25 @@ export function Editor({
       )}
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div ref={parentRef} className="min-h-0 flex-1" />
+          <div
+            ref={parentRef}
+            className="min-h-0 flex-1"
+            onContextMenu={(event) => {
+              const view = viewRef.current
+              if (!view) return
+              const block = view.lineBlockAtHeight(event.clientY - view.documentTop)
+              const line = view.state.doc.lineAt(block.from).number
+              setChangedLine(revertChangeAt(view.state, line) ? line : null)
+            }}
+          />
         </ContextMenuTrigger>
         <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
+          {changedLine !== null && (
+            <>
+              <ContextMenuItem onSelect={() => revertChange(changedLine)}>Revert change</ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
+          )}
           <ContextMenuCheckboxItem checked={blame} onCheckedChange={onBlameChange}>
             Git blame
           </ContextMenuCheckboxItem>

@@ -47,6 +47,29 @@ export function chunkAtLine(state: EditorState, chunks: readonly Chunk[], line: 
   })
 }
 
+/**
+ * The change that puts back the committed lines of the change marked on
+ * `line`, or `null` if no change is marked there. Undo brings the edit back.
+ */
+export function revertChangeAt(state: EditorState, line: number): { from: number; to: number; insert: string } | null {
+  const { base, chunks } = state.field(changes, false) ?? { base: null, chunks: [] }
+  const chunk = base && chunkAtLine(state, chunks, line)
+  return base && chunk ? revertChunk(base, state.doc, chunk) : null
+}
+
+export function revertChunk(base: Text, doc: Text, chunk: Chunk): { from: number; to: number; insert: string } {
+  const committed = base.sliceString(chunk.fromA, chunk.endA)
+  if (chunk.fromB === chunk.toB) {
+    // Deleted lines go back before the line after them, or after the last line.
+    if (chunk.fromB > doc.length) return { from: doc.length, to: doc.length, insert: doc.length ? `\n${committed}` : committed }
+    return { from: chunk.fromB, to: chunk.fromB, insert: `${committed}\n` }
+  }
+  if (chunk.fromA !== chunk.toA) return { from: chunk.fromB, to: chunk.endB, insert: committed }
+  // Added lines go with a line break, the one after them unless they're last.
+  if (chunk.toB <= doc.length) return { from: chunk.fromB, to: chunk.toB, insert: '' }
+  return { from: Math.max(0, chunk.fromB - 1), to: doc.length, insert: '' }
+}
+
 /** The line whose change marker the pointer is over. */
 const setHoveredLine = StateEffect.define<number | null>()
 

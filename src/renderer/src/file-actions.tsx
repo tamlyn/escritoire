@@ -4,9 +4,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { ContextMenuItem } from './components/ui/context-menu'
-import type { DirectoryEntry } from '../../shared/files'
+import { baseName, type DirectoryEntry } from '../../shared/files'
 import { api, errorMessage, flushers } from './api'
 import { isOutsideProject } from './files'
+import { useGitSummary } from './git/git'
+import { fileStatuses, pathStatus } from './git/status'
 import { tabsetsIn } from './layout-tree'
 import type { MenuActions } from './menu-actions'
 import { revealLine } from './file/reveal'
@@ -24,6 +26,8 @@ type FileActions = {
   rename(entry: DirectoryEntry): void
   /** Moves the entry to the trash and closes its tabs. */
   remove(entry: DirectoryEntry): void
+  /** Discards the file's git changes, after asking, and closes its tabs if that trashes it. */
+  revertChanges(path: string): void
   /** Shows the file in the file tree; absent where there's no tree beside the file, as on the phone. */
   revealInTree?: (path: string) => void
 }
@@ -70,6 +74,20 @@ export function FileActionsProvider({
       })
     },
     rename: (entry) => setPrompt({ kind: 'rename', entry }),
+    revertChanges: (path) => {
+      if (!confirm(`Discard the changes to ${baseName(path)}? A file that was never committed moves to the trash.`)) return
+      void (async () => {
+        try {
+          // A pending save would otherwise write the discarded text back.
+          await flushEditors()
+          if ((await api.revertGitChanges(project.id, path)) === 'trashed' && workspaceRef?.current) {
+            moveFileTabs(workspaceRef.current, path, null)
+          }
+        } catch (error) {
+          setPrompt({ kind: 'error', title: "Couldn't revert the changes", message: errorMessage(error) })
+        }
+      })()
+    },
     revealInTree,
     remove: (entry) => {
       void (async () => {
@@ -289,6 +307,16 @@ export function RevealInTreeItem({ path, menu }: { path: string; menu: MenuActio
   if (!revealInTree || isOutsideProject(path)) return null
   // After the menu has gone, or it takes the tree row's focus back to where it opened.
   return <ContextMenuItem onSelect={menu.after(() => revealInTree(path))}>Show in file tree</ContextMenuItem>
+}
+
+/** A context menu item discarding a file's git changes, if it has any. */
+export function RevertChangesItem({ path }: { path: string }) {
+  const project = useProject()
+  const { revertChanges } = useFileActions()
+  const summary = useGitSummary(project.id)
+  const status = summary && !isOutsideProject(path) ? pathStatus(fileStatuses(summary), path, false) : undefined
+  if (status === undefined || status === '!') return null
+  return <ContextMenuItem onSelect={() => revertChanges(path)}>Revert changes…</ContextMenuItem>
 }
 
 /** The name without its extension, so typing replaces just that. */

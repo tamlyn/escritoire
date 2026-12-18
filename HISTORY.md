@@ -226,6 +226,7 @@ Learnings from The Running Man carried over:
 - Switch branch, pull and push. These use the user's own git configuration and credentials; a prompt for credentials fails rather than waiting.
 - Git blame in the editor gutter, toggled per file tab.
 - Hovering a change marker in the gutter shows that hunk's committed lines above its current lines, from the base text the markers already compare against.
+- **Revert changes.** Right-clicking a changed line in the editor (text or gutter) offers Revert change, which puts back that hunk's committed lines as an ordinary edit, so undo brings it back. Revert changes… in a changed file's tree and tab context menus asks first, then restores the file as last committed, staged and in the working tree (`git restore --source=HEAD --staged --worktree`); a file never committed is unstaged and moved to the trash instead, where it can be got back from. Folders aren't offered.
 - Staging, committing, creating branches and resolving conflicts are left to agents and the terminal.
 
 ### Terminal

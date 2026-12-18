@@ -7,7 +7,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 ## Feature requests
 - support pasting images on mobile
 - show actve subagents
-- add "revert git changes" right click menu in file tree, file tab title and file editor line
 - allow running shell commands in an agent session with !
 - access to older sessions
 

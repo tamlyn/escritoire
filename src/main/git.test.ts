@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { gitBlame, gitCommit, gitDiff, gitFiles, gitHeadText, gitHistory, gitPull, gitPush, gitSummary, gitSwitch } from './git'
+import { gitBlame, gitCommit, gitDiff, gitFiles, gitHeadText, gitHistory, gitPull, gitPush, gitRevert, gitSummary, gitSwitch } from './git'
 import { ProjectFiles } from './project-files'
 
 let repo: string
@@ -69,6 +69,27 @@ test('separates staged, unstaged and untracked changes, with line counts', async
     untracked: [{ path: 'dir/untracked.txt', lines: { added: 1, removed: 0 } }],
     untrackedOmitted: 0,
   })
+})
+
+test('reverts a file to its last commit, or trashes one never committed', async () => {
+  git('init', '-q', '-b', 'main')
+  await write('sub/a.txt', 'committed\n')
+  git('add', '.')
+  git('commit', '-qm', 'First commit')
+  await write('sub/a.txt', 'staged\n')
+  git('add', '.')
+  await write('sub/a.txt', 'unstaged\n')
+  await write('sub/new.txt', 'new\n')
+  git('add', 'sub/new.txt')
+  const trashed: string[] = []
+  const project = join(repo, 'sub')
+
+  expect(await gitRevert(project, 'a.txt', async () => void trashed.push('a.txt'))).toBe('restored')
+  expect(await readFile(join(project, 'a.txt'), 'utf8')).toBe('committed\n')
+  expect(await gitRevert(project, 'new.txt', async () => void trashed.push('new.txt'))).toBe('trashed')
+  expect(trashed).toEqual(['new.txt'])
+  const summary = await gitSummary(project)
+  expect([summary?.staged, summary?.unstaged]).toEqual([[], []])
 })
 
 test('lists ignored files and directories, but not what is inside an ignored directory', async () => {

@@ -140,3 +140,65 @@ test('marks changes in the file tree, and shows history, commits, branches and b
   await close()
   await rm(root, { recursive: true, force: true })
 })
+
+test('reverts a change from the editor, and a file from the tree or its tab', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'escritoire-e2e-')))
+  const project = join(root, 'project')
+  await mkdir(project)
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: project })
+  git('init', '-q', '-b', 'main')
+  await writeFile(join(project, 'app.js'), 'one\ntwo\nthree\n')
+  await writeFile(join(project, 'lib.js'), 'committed\n')
+  git('add', '.')
+  git('commit', '-qm', 'First commit')
+  await writeFile(join(project, 'app.js'), 'one\nTWO\nthree\nfour\n')
+  await writeFile(join(project, 'lib.js'), 'changed\n')
+  await writeFile(join(project, 'new.js'), 'never committed\n')
+
+  const { app, page, close } = await launchApp(join(root, 'data'))
+  // The real trash is out of bounds.
+  await app.evaluate(({ shell }, projectPath) => {
+    shell.trashItem = async (path) => {
+      const { rename } = process.getBuiltinModule('node:fs/promises')!
+      await rename(path, projectPath + '/../trashed')
+    }
+  }, project)
+  page.on('dialog', (dialog) => void dialog.accept())
+  await page.keyboard.press(`${modifier}+Shift+p`)
+  await page.getByRole('combobox').pressSequentially(`${project}/`)
+  await page.getByRole('option', { name: `Open ${project}/` }).click()
+  const tree = page.getByRole('tree')
+
+  // One change, undone in the editor, leaves the others.
+  await tree.getByRole('treeitem', { name: 'app.js' }).click()
+  const editor = page.locator('.cm-content:visible')
+  await expect(editor).toContainText('TWO')
+  // Offered once the committed text has loaded, as the change's marker is.
+  await expect(page.locator('.cm-change-gutter .cm-change-modified:visible')).toHaveCount(1)
+  await editor.getByText('TWO').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Revert change' }).click()
+  await expect(editor).toContainText('two')
+  await expect(editor).toContainText('four')
+  await editor.getByText('one').click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Copy relative path' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Revert change' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  // The whole file from its tab, which follows it back.
+  await page.getByRole('tab', { name: 'app.js' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Revert changes…' }).click()
+  await expect(editor).not.toContainText('four')
+  await expect.poll(() => execFileSync('git', ['status', '--porcelain', 'app.js'], { cwd: project }).toString()).toBe('')
+
+  // From the tree; a file never committed goes to the trash.
+  await tree.getByRole('treeitem', { name: 'lib.js' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Revert changes…' }).click()
+  await expect.poll(() => execFileSync('git', ['status', '--porcelain', 'lib.js'], { cwd: project }).toString()).toBe('')
+  await tree.getByRole('treeitem', { name: 'new.js' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Revert changes…' }).click()
+  await expect(tree.getByRole('treeitem', { name: 'new.js' })).toHaveCount(0)
+
+  await close()
+  await rm(root, { recursive: true, force: true })
+})

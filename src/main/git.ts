@@ -146,6 +146,23 @@ export async function gitHeadText(root: string, path: string): Promise<string | 
   return (await blob(root, `:./${path}`)) ? '' : null
 }
 
+/**
+ * Puts the file back as last committed, in the index and the working tree.
+ * One that was never committed is unstaged and goes to the trash, where it can
+ * be got back from, so `trashed` says which happened.
+ */
+export async function gitRevert(root: string, path: string, trash: () => Promise<void>): Promise<'restored' | 'trashed'> {
+  const pathspec = `./${path}`
+  const committed = await git(root, ['cat-file', '-e', `HEAD:${pathspec}`]).then(() => true, () => false)
+  if (committed) {
+    await git(root, ['restore', '--source=HEAD', '--staged', '--worktree', '--', pathspec])
+    return 'restored'
+  }
+  await git(root, ['rm', '--cached', '--quiet', '--ignore-unmatch', '--', pathspec])
+  await trash()
+  return 'trashed'
+}
+
 /** Switches to a local branch, or creates one tracking a remote branch. */
 export async function gitSwitch(root: string, branch: Pick<GitBranch, 'kind' | 'name'>): Promise<void> {
   await git(root, branch.kind === 'remote' ? ['switch', '--track', branch.name] : ['switch', branch.name])

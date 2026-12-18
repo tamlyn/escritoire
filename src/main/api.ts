@@ -11,6 +11,7 @@ import {
   gitPull,
   gitPush,
   gitSummary,
+  gitRevert,
   gitSwitch,
 } from './git'
 import { completeDirectory } from './paths'
@@ -121,6 +122,8 @@ export function createApi(client: Client, { clients, remote, push, projects, ses
     getGitBlame: (projectId, path, text) => gitBlame(projects.getProject(projectId).path, path, text),
     getGitHeadText: (projectId, path) => gitHeadText(projects.getProject(projectId).path, path),
     switchGitBranch: (projectId, branch) => gitSwitch(projects.getProject(projectId).path, branch),
+    revertGitChanges: (projectId, path) =>
+      gitRevert(projects.getProject(projectId).path, path, () => files.delete(projectId, path)),
     pullGit: (projectId) => gitPull(projects.getProject(projectId).path),
     pushGit: (projectId) => gitPush(projects.getProject(projectId).path),
     listConnections: (projectId) => connections.get(projects.getProject(projectId).id),

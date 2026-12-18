@@ -159,6 +159,8 @@ export type Api = {
   /** The file as last committed: empty if only added, `null` if untracked or not text. */
   getGitHeadText(projectId: string, path: string): Promise<string | null>
   switchGitBranch(projectId: string, branch: Pick<GitBranch, 'kind' | 'name'>): Promise<void>
+  /** Discards a file's changes, staged or not; `trashed` if it was never committed, so it went to the trash. */
+  revertGitChanges(projectId: string, path: string): Promise<'restored' | 'trashed'>
   pullGit(projectId: string): Promise<void>
   pushGit(projectId: string): Promise<void>
 
@@ -252,6 +254,7 @@ const apiMethodSet: Record<keyof Api, true> = {
   getGitBlame: true,
   getGitHeadText: true,
   switchGitBranch: true,
+  revertGitChanges: true,
   pullGit: true,
   pushGit: true,
   listConnections: true,

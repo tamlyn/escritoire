@@ -25,7 +25,7 @@ import { saveEditors } from './file/open-editors'
 import { useMenuActions } from './menu-actions'
 import { FileTree } from './FileTree'
 import { dropTab, newTabDragType, startNewTabDrag, tabPlacement } from './tab-drop'
-import { FileActionsProvider, RevealInTreeItem, useFileActions } from './file-actions'
+import { FileActionsProvider, RevealInTreeItem, RevertChangesItem, useFileActions } from './file-actions'
 import { diffSide } from './git/DiffTab'
 import { GitStatusRow } from './git/GitStatusRow'
 import { tabsetsIn } from './layout-tree'
@@ -401,6 +401,7 @@ function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLE
       <ContextMenuTrigger asChild>{header}</ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
         {tab.data.kind === 'file' && <RevealInTreeItem path={path} menu={menu} />}
+        {tab.data.kind === 'file' && <RevertChangesItem path={path} />}
         <CopyPathItems path={path} />
       </ContextMenuContent>
     </ContextMenu>
