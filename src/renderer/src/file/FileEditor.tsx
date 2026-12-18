@@ -14,6 +14,8 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { CopyPathItems } from '../CopyPathItems'
+import { RevealInTreeItem } from '../file-actions'
+import { useMenuActions } from '../menu-actions'
 import { api, subscribe } from '../api'
 import { openEditor } from './open-editors'
 import { runCommandKey } from '../commands'
@@ -223,6 +225,7 @@ export function Editor({
     viewRef.current?.dispatch({ effects: blameCompartment.reconfigure(blame ? blameExtension() : []) })
   }, [blame, projectId, path])
 
+  const menu = useMenuActions()
   const runningKey = runningTasks.join('\0')
   useEffect(() => {
     viewRef.current?.dispatch({ effects: setRunningTasks.of(new Set(runningTasks)) })
@@ -239,11 +242,12 @@ export function Editor({
         <ContextMenuTrigger asChild>
           <div ref={parentRef} className="min-h-0 flex-1" />
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
           <ContextMenuCheckboxItem checked={blame} onCheckedChange={onBlameChange}>
             Git blame
           </ContextMenuCheckboxItem>
           <ContextMenuSeparator />
+          <RevealInTreeItem path={path} menu={menu} />
           <CopyPathItems path={path} />
         </ContextMenuContent>
       </ContextMenu>

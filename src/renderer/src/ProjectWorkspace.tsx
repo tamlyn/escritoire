@@ -22,9 +22,10 @@ import { api } from './api'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './components/ui/context-menu'
 import { CopyPathItems } from './CopyPathItems'
 import { saveEditors } from './file/open-editors'
+import { useMenuActions } from './menu-actions'
 import { FileTree } from './FileTree'
 import { dropTab, newTabDragType, startNewTabDrag, tabPlacement } from './tab-drop'
-import { FileActionsProvider, useFileActions } from './file-actions'
+import { FileActionsProvider, RevealInTreeItem, useFileActions } from './file-actions'
 import { diffSide } from './git/DiffTab'
 import { GitStatusRow } from './git/GitStatusRow'
 import { tabsetsIn } from './layout-tree'
@@ -76,6 +77,12 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
   }), [workspaceRef])
   const openTabs = useRef(new Map<string, TabData>())
   const sidebarRef = usePanelRef()
+  // A new object each time, so revealing the same file again scrolls to it again.
+  const [revealed, setRevealed] = useState<{ path: string } | null>(null)
+  const revealInTree = (path: string) => {
+    sidebarRef.current?.expand()
+    setRevealed({ path })
+  }
   // The sidebar's width is shared by all projects.
   const sidebarLayout = useDefaultLayout({ id: 'sidebar', storage: localStorage })
 
@@ -172,7 +179,7 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
 
   return (
     <ProjectContext.Provider value={project}>
-      <FileActionsProvider workspaceRef={workspaceRef} openFile={openFile}>
+      <FileActionsProvider workspaceRef={workspaceRef} openFile={openFile} revealInTree={revealInTree}>
         <NewFileCommand />
         <Group
           orientation="horizontal"
@@ -193,6 +200,8 @@ export function ProjectWorkspace({ project, pendingSession, onPendingSessionShow
               <div className="min-h-0 flex-1">
                 <FileTree
                   onOpenFile={openFile}
+                  revealed={revealed}
+                  onRevealed={() => setRevealed(null)}
                   drag={{
                     onDragStart: (event, path) => startNewTabDrag(event, createFileTab(path)),
                     onDragEnd: stopTabDrag,
@@ -327,6 +336,7 @@ function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLE
   const workspace = useParentWorkspace<TabData>()
   const project = useProject()
   const path = tab.data.kind === 'file' || tab.data.kind === 'diff' ? tab.data.path : null
+  const menu = useMenuActions()
   const header = (
     <div
       {...props}
@@ -389,7 +399,8 @@ function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLE
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{header}</ContextMenuTrigger>
-      <ContextMenuContent>
+      <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
+        {tab.data.kind === 'file' && <RevealInTreeItem path={path} menu={menu} />}
         <CopyPathItems path={path} />
       </ContextMenuContent>
     </ContextMenu>

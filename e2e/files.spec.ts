@@ -232,6 +232,16 @@ test('opens files from the switcher and copies their paths', async () => {
   await page.getByRole('menuitem', { name: 'Copy relative path' }).click()
   await expect.poll(readClipboard).toBe('src/server/routes.ts')
 
+  // Its folders are collapsed, so showing it in the tree expands them.
+  await page.getByRole('tab', { name: 'routes.ts' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Show in file tree' }).click()
+  await expect(page.getByRole('tree').getByRole('treeitem', { name: 'routes.ts' })).toBeFocused()
+  // A file outside the project isn't in the tree.
+  await page.getByRole('tab', { name: 'notes.txt' }).click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Copy absolute path' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Show in file tree' })).toBeHidden()
+  await page.keyboard.press('Escape')
+
   await close()
   await rm(root, { recursive: true, force: true })
 })

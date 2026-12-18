@@ -11,7 +11,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 - support hardware "back" on mobile
 - allow running shell commands in an agent session with !
 - access to older sessions
-- add a "show this file in the file tree" option (context menu?)
 
 ## Bugs
 - Can't open a past Codex session that was the result of a /clear

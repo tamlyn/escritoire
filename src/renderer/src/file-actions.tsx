@@ -3,9 +3,12 @@ import type { WorkspaceImperativeHandle, WorkspaceNode } from 'react-resizable-p
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { ContextMenuItem } from './components/ui/context-menu'
 import type { DirectoryEntry } from '../../shared/files'
 import { api, errorMessage, flushers } from './api'
+import { isOutsideProject } from './files'
 import { tabsetsIn } from './layout-tree'
+import type { MenuActions } from './menu-actions'
 import { revealLine } from './file/reveal'
 import { isWithin, newFileTarget, normalizePath } from './new-file'
 import { useProject } from './project-context'
@@ -21,6 +24,8 @@ type FileActions = {
   rename(entry: DirectoryEntry): void
   /** Moves the entry to the trash and closes its tabs. */
   remove(entry: DirectoryEntry): void
+  /** Shows the file in the file tree; absent where there's no tree beside the file, as on the phone. */
+  revealInTree?: (path: string) => void
 }
 
 const FileActionsContext = createContext<FileActions | null>(null)
@@ -43,11 +48,13 @@ type Prompt =
 export function FileActionsProvider({
   workspaceRef,
   openFile,
+  revealInTree,
   children,
 }: {
   /** The tabs to keep in step with renames and deletions; the phone has none. */
   workspaceRef?: RefObject<Workspace | null>
   openFile: (path: string) => void
+  revealInTree?: (path: string) => void
   children: React.ReactNode
 }) {
   const project = useProject()
@@ -63,6 +70,7 @@ export function FileActionsProvider({
       })
     },
     rename: (entry) => setPrompt({ kind: 'rename', entry }),
+    revealInTree,
     remove: (entry) => {
       void (async () => {
         try {
@@ -273,6 +281,14 @@ function PathPrompt(props: {
 /** A folder may be typed with a trailing slash, which a file path can't have. */
 function folderPath(input: string): string | null {
   return normalizePath(input.trim().replace(/\/+$/, ''))
+}
+
+/** A context menu item showing a file in the file tree, where there is one and the file is in it. */
+export function RevealInTreeItem({ path, menu }: { path: string; menu: MenuActions }) {
+  const { revealInTree } = useFileActions()
+  if (!revealInTree || isOutsideProject(path)) return null
+  // After the menu has gone, or it takes the tree row's focus back to where it opened.
+  return <ContextMenuItem onSelect={menu.after(() => revealInTree(path))}>Show in file tree</ContextMenuItem>
 }
 
 /** The name without its extension, so typing replaces just that. */

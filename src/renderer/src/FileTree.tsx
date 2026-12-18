@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from 'lucide-react'
-import { type DragEvent, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { type DirectoryEntry, parentPath } from '../../shared/files'
 import type { GitChange, GitDiffRequest, GitSummary } from '../../shared/git'
 import {
@@ -14,6 +14,7 @@ import { useFileActions } from './file-actions'
 import { useDirectory } from './files'
 import { useGitSummary } from './git/git'
 import { fileStatuses, pathStatus, statusColours, statusNames } from './git/status'
+import { useMenuActions } from './menu-actions'
 import { useProject } from './project-context'
 
 type FileDragHandlers = {
@@ -28,9 +29,14 @@ export function FileTree({
   onOpenFile,
   onOpenDiff,
   drag,
+  revealed,
+  onRevealed,
 }: {
   onOpenFile: (path: string) => void
   drag?: FileDragHandlers
+  /** A file to expand the tree to, scroll to and focus. */
+  revealed?: { path: string } | null
+  onRevealed?: () => void
   /** Without it, as on the phone, which has no diff view, changes aren't offered. */
   onOpenDiff?: (request: GitDiffRequest) => void
 }) {
@@ -54,6 +60,11 @@ export function FileTree({
     saveExpanded(project.id, next)
   }
 
+  // The row scrolls itself into view once its directory has loaded (`Entry`).
+  useEffect(() => {
+    if (revealed) reveal(parentPath(revealed.path))
+  }, [revealed])
+
   // Right-clicking below the files creates one at the root.
   return (
     <ContextMenu>
@@ -65,6 +76,8 @@ export function FileTree({
             expanded={expanded}
             onToggle={toggle}
             onReveal={reveal}
+            revealed={revealed?.path}
+            onRevealed={onRevealed}
             onOpenFile={onOpenFile}
             onOpenDiff={onOpenDiff}
             drag={drag}
@@ -87,6 +100,8 @@ type DirectoryProps = {
   expanded: ReadonlySet<string>
   onToggle: (path: string) => void
   onReveal: (path: string) => void
+  revealed?: string
+  onRevealed?: () => void
   onOpenFile: (path: string) => void
   onOpenDiff?: (request: GitDiffRequest) => void
 }
@@ -104,6 +119,8 @@ function Entry({
   expanded,
   onToggle,
   onReveal,
+  revealed,
+  onRevealed,
   onOpenFile,
   onOpenDiff,
   drag,
@@ -116,10 +133,24 @@ function Entry({
   const hasChanges = entry.isDirectory && status !== undefined && status !== '!'
   const isExpanded = entry.isDirectory && expanded.has(entry.path)
   const diffs = onOpenDiff && summary && !entry.isDirectory ? fileDiffs(summary, entry.path) : []
+  const rowRef = useRef<HTMLButtonElement>(null)
+  // Focus given from a menu doesn't count as focus-visible, so the row is marked until it loses it.
+  const [highlighted, setHighlighted] = useState(false)
+
+  useEffect(() => {
+    if (revealed !== entry.path) return
+    rowRef.current?.scrollIntoView({ block: 'nearest' })
+    rowRef.current?.focus()
+    setHighlighted(true)
+    onRevealed?.()
+  }, [revealed, entry.path, onRevealed])
 
   const row = (
     <button
+      ref={rowRef}
       type="button"
+      data-highlighted={highlighted || undefined}
+      onBlur={() => setHighlighted(false)}
       role="treeitem"
       draggable={Boolean(drag && !entry.isDirectory)}
       onDragStart={drag && !entry.isDirectory ? (event) => drag.onDragStart(event, entry.path) : undefined}
@@ -132,7 +163,7 @@ function Entry({
       }
       onClick={() => (entry.isDirectory ? onToggle(entry.path) : onOpenFile(entry.path))}
       style={{ paddingLeft: 8 + depth * indentPx }}
-      className={`hover:bg-accent focus-visible:bg-selected data-[state=open]:bg-selected flex h-[26px] w-full items-center gap-1 pr-2.5 text-left outline-none compact:h-11 compact:text-[15px] ${
+      className={`hover:bg-accent focus-visible:bg-selected data-[highlighted]:bg-selected data-[state=open]:bg-selected flex h-[26px] w-full items-center gap-1 pr-2.5 text-left outline-none compact:h-11 compact:text-[15px] ${
         status === undefined ? '' : (statusColours[status] ?? '')
       }`}
     >
@@ -187,6 +218,8 @@ function Entry({
           expanded={expanded}
           onToggle={onToggle}
           onReveal={onReveal}
+          revealed={revealed}
+          onRevealed={onRevealed}
           onOpenFile={onOpenFile}
           onOpenDiff={onOpenDiff}
           drag={drag}
@@ -222,24 +255,4 @@ function loadExpanded(projectId: string): Set<string> {
 
 function saveExpanded(projectId: string, expanded: ReadonlySet<string>): void {
   localStorage.setItem(storageKey(projectId), JSON.stringify([...expanded]))
-}
-
-/**
- * Defers an item's action until the menu has gone. A dialog opened sooner has
- * its focus taken by the closing menu and given back with all its input selected.
- */
-function useMenuActions() {
-  const pending = useRef<(() => void) | null>(null)
-  return {
-    after: (action: () => void) => () => {
-      pending.current = action
-    },
-    onCloseAutoFocus: (event: Event) => {
-      const action = pending.current
-      pending.current = null
-      if (!action) return
-      event.preventDefault()
-      action()
-    },
-  }
 }
