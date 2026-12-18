@@ -94,6 +94,7 @@ export function createApi(client: Client, { clients, remote, push, projects, ses
     renameFile: (projectId, from, to) => files.rename(projectId, from, to),
     deleteFile: (projectId, path) => files.delete(projectId, path),
     listProjectFiles,
+    forgetFileList: async (projectId) => fileLists.changed(projectId),
     projectFilePath: (projectId, path) => files.projectPathOf(projectId, path),
     searchProject: async (projectId, query) => {
       search?.abort()

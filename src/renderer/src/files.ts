@@ -28,12 +28,30 @@ export function absolutePath(projectPath: string, path: string): string {
   return `${projectPath.replace(/\/$/, '')}/${path}`
 }
 
+const refreshListeners = new Set<(projectId: string) => void>()
+
+/** Listens for `refreshProjectFiles`. */
+export function onRefreshProjectFiles(listener: (projectId: string) => void): () => void {
+  refreshListeners.add(listener)
+  return () => refreshListeners.delete(listener)
+}
+
+/**
+ * Reads the project's tree, git state and file list again, in case the watcher
+ * missed a change. Open editors aren't reloaded, since that could race typing.
+ */
+export function refreshProjectFiles(projectId: string): void {
+  void api.forgetFileList(projectId).catch(console.error)
+  for (const listener of refreshListeners) listener(projectId)
+}
+
 /** Lists a directory, and lists it again whenever something in it changes. */
 export function useDirectory(projectId: string, path: string): DirectoryEntry[] | null {
   return useLiveLoad(
     () => api.listDirectory(projectId, path),
     (changed) => changed.some((p) => parentPath(p) === path || p === path || path.startsWith(`${p}/`)),
     [projectId, path],
+    true,
   )
 }
 
@@ -101,6 +119,7 @@ function useLiveLoad<T>(
   load: () => Promise<T>,
   affectedBy: (changed: string[]) => boolean,
   deps: [projectId: string, path: string],
+  refreshable = false,
 ): T | null {
   const [value, setValue] = useState<T | null>(null)
   const [projectId] = deps
@@ -118,7 +137,8 @@ function useLiveLoad<T>(
     const unsubscribe = subscribe('filesChanged', (event) => {
       if (event.projectId === projectId && affectedBy(event.paths)) reload()
     })
-    return () => { latest++; unsubscribe() }
+    const stopRefresh = refreshable ? onRefreshProjectFiles((id) => id === projectId && reload()) : undefined
+    return () => { latest++; unsubscribe(); stopRefresh?.() }
   }, deps)
 
   return value

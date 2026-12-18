@@ -199,6 +199,7 @@ Learnings from The Running Man carried over:
 ### Files
 
 - **The file tree** lists folders as they expand. The IDE publishes create, rename and trash changes as soon as the filesystem operation succeeds, including those made in expanded folders under `node_modules`. Changes from a terminal or agent refresh expanded folders when the native watcher reports them. The watcher skips `.git` and `node_modules`. On macOS the context menu opens the selected folder in Finder.
+- **What the watcher misses is caught when the window is focused,** as JetBrains synchronises on frame activation: the active project's expanded folders and git state are read again and main forgets its file list. The action palette's Refresh files and git status does the same on asking. Open editors aren't reloaded, since that could race typing.
 - **Drag a file from the desktop tree** between tabs or to the edge of a tabset to create a split. The workspace moves an existing tab into position when the file is already open. A tabset's + drags the same way, opening the new tab page where it drops, so a session or terminal starts in a split with a drag and a click (Enter, for Claude, which has focus). There are no per-kind buttons: the toolbar repeats in every tabset, and the new tab page already offers the agents.
 - View files, and edit config files (JSON, YAML, TOML, env and similar) with syntax highlighting. A full code-editing experience is not required.
 - Make it obvious which files have changed: the file tree shows their git status. Open editors follow changes made on disk.

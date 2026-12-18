@@ -347,6 +347,18 @@ test('refreshes the file tree after IDE and terminal mutations and opens a neste
       await expect(entry('renamed.txt')).toHaveCount(0)
     })
 
+    // What the watcher misses is caught when the window is focused, or on asking.
+    await test.step('Refresh a change made outside the IDE in an unwatched folder', async () => {
+      await writeFile(join(project, 'node_modules', 'nested', 'outside.txt'), '')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(entry('outside.txt')).toBeVisible()
+      await rm(join(project, 'node_modules', 'nested', 'outside.txt'))
+      await page.keyboard.press(`${modifier}+Shift+a`)
+      await page.getByPlaceholder('Search actions…').fill('Refresh files')
+      await page.keyboard.press('Enter')
+      await expect(entry('outside.txt')).toHaveCount(0)
+    })
+
     await test.step('Create, rename and remove a file from a terminal', async () => {
       await entry('notes').click()
       await page.keyboard.press(`${modifier}+t`)

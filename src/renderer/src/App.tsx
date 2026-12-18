@@ -8,7 +8,7 @@ import { PhoneWorkspace } from './phone/PhoneWorkspace'
 import { ActionPalette } from './ActionPalette'
 import { useCommand } from './commands'
 import { FilePalette } from './FilePalette'
-import { openablePath } from './files'
+import { openablePath, refreshProjectFiles } from './files'
 import { ProjectMenu } from './ProjectMenu'
 import { ProjectTiles } from './ProjectTiles'
 import { ProjectWorkspace } from './ProjectWorkspace'
@@ -123,6 +123,21 @@ export function App() {
     inDialogs: true,
     run: () => {
       if (activeProjectId) setPalette('files')
+    },
+  })
+
+  // As JetBrains synchronises on frame activation: whatever the watcher missed is caught on coming back.
+  useEffect(() => {
+    if (!activeProjectId) return
+    const refresh = () => refreshProjectFiles(activeProjectId)
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [activeProjectId])
+  useCommand({
+    id: 'refresh-files',
+    title: 'Refresh files and git status',
+    run: () => {
+      if (activeProjectId) refreshProjectFiles(activeProjectId)
     },
   })
 

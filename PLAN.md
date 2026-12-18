@@ -15,7 +15,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 ## Bugs
 - Can't open a past Codex session that was the result of a /clear
 - On Linux, when i middle click a tab to close it, it pastes into the tab that receives focus (the tab now cancels the middle button's mouseup; check on Linux)
-- file tree and git status sometimes goes out of sync - how do i refresh?
 
 ## Ideas
 - Show open file tabs on Mobile (or was there a reason this was not straightforward?)

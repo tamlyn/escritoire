@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { GitCommitDetail, GitDiff, GitDiffRequest, GitHistory, GitSummary } from '../../../shared/git'
 import { api, subscribe } from '../api'
+import { onRefreshProjectFiles } from '../files'
 
 // A burst of changes, such as an agent writing several files or a commit,
 // becomes one reload.
@@ -43,9 +44,11 @@ class LiveGit<T> {
         this.reload()
       }, reloadDelayMs)
     })
+    const stopRefresh = onRefreshProjectFiles((projectId) => projectId === this.projectId && this.reload())
     this.stop = () => {
       clearTimeout(timer)
       unsubscribe()
+      stopRefresh()
     }
   }
 

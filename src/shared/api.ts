@@ -120,6 +120,8 @@ export type Api = {
   deleteFile(projectId: string, path: string): Promise<void>
   /** Every file in the project that git doesn't ignore, as relative paths. */
   listProjectFiles(projectId: string): Promise<string[]>
+  /** Forgets the project's file list, in case the watcher missed a change. */
+  forgetFileList(projectId: string): Promise<void>
   /** A file's path as the project's tree names it, if it's in the project however `path` reaches it; else `path`. */
   projectFilePath(projectId: string, path: string): Promise<string>
   /** Searches those files' text; `null` if a later search from the same client replaced it. */
@@ -229,6 +231,7 @@ const apiMethodSet: Record<keyof Api, true> = {
   renameFile: true,
   deleteFile: true,
   listProjectFiles: true,
+  forgetFileList: true,
   projectFilePath: true,
   searchProject: true,
   attachTerminal: true,
