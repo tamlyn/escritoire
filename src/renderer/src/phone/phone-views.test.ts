@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { maxPastSessions, type PastSession, type SessionSummary } from '../../../shared/agent'
+import type { PastSession, SessionSummary } from '../../../shared/agent'
 import { listSessions, terminalsIn, withCtrl } from './phone-views'
 
 const summary = (agentSessionId: string, projectId = 'p'): SessionSummary =>
@@ -23,11 +23,9 @@ it('titles a resumed session from its history until it has a title of its own', 
   expect(loaded[0]!.title).toBe('a')
 })
 
-it('limits the past sessions after removing loaded ones', () => {
-  const sessions = Array.from({ length: maxPastSessions + 1 }, (_, index) => past(String(index)))
-  const { past: listed } = listSessions('p', [summary('0')], sessions)
-  expect(listed).toHaveLength(maxPastSessions)
-  expect(listed[0]!.agentSessionId).toBe('1')
+it('lists the past sessions that are not loaded', () => {
+  const { past: listed } = listSessions('p', [summary('0')], [past('0'), past('1')])
+  expect(listed.map((session) => session.agentSessionId)).toEqual(['1'])
 })
 
 it("finds the terminals in the desktop's layout", () => {

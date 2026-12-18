@@ -164,7 +164,7 @@ Check current versions and APIs against documentation when adding each one.
 
   When an integration bug appears later, check how Orca handles it before designing a fix, and reimplement rather than transplant: its adapters are tightly coupled to the rest of its runtime. A self-contained function may be copied under its MIT licence with its notice (decision 9).
 - **Both adapters pass one suite for the `AgentRun` contract** (`src/main/agents/agent-run.test.ts`), each with its agent faked at the transport (the SDK module for Claude, the JSON-RPC connection for Codex): a turn reports working then idle, including one the agent starts itself (Codex didn't, so the session manager would send rather than queue during it), a message sent during a turn reaches the agent once it ends, a failure or exit resolves pending requests and reports `errored` and then nothing more, and a closed run emits nothing. Interrupting isn't in it: Codex drops what it had queued and the contract doesn't say whether it should, though it rarely matters since the session manager holds messages during a turn.
-- Find and resume past sessions. This naturally includes sessions started outside the IDE (e.g. `claude` in a separate terminal), since they live in the same on-disk store. Attaching to one that is still running elsewhere is out of scope.
+- Find and resume past sessions. This naturally includes sessions started outside the IDE (e.g. `claude` in a separate terminal), since they live in the same on-disk store. Attaching to one that is still running elsewhere is out of scope. The new tab page and the phone's home show the 20 most recent, and Show all lists the rest.
 
 ### Session restore
 

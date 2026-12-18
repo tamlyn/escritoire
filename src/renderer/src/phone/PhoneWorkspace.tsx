@@ -10,7 +10,7 @@ import { FileTree } from '../FileTree'
 import { ProjectContext } from '../project-context'
 import { SessionIndicator } from '../session/SessionIndicator'
 import { SessionView } from '../session/SessionView'
-import { NewSessionButtons, NewTerminalButton, PastSessionRow, startButton, useStartSession } from '../session/StartSession'
+import { NewSessionButtons, NewTerminalButton, PastSessionList, startButton, useStartSession } from '../session/StartSession'
 import { confirmCloseSession, useSessionClosed, useSessionSummaries, useSessionSummary } from '../sessions'
 import { TabErrorBoundary } from '../TabErrorBoundary'
 import { createTerminalTab } from '../tabs'
@@ -284,7 +284,7 @@ function ProjectHome({ projectId, onOpen }: { projectId: string; onOpen: Show })
       )}
       {past.length > 0 && (
         <Section title="Recent sessions">
-          {past.map((session) => <PastSessionRow key={session.agentSessionId} session={session} onOpen={() => openSession(session)} />)}
+          <PastSessionList sessions={past} onOpen={openSession} />
         </Section>
       )}
     </div>

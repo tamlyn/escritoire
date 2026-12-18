@@ -8,7 +8,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 - support pasting images on mobile
 - show actve subagents
 - allow running shell commands in an agent session with !
-- access to older sessions
 
 ## Bugs
 - Can't open a past Codex session that was the result of a /clear

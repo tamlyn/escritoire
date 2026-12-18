@@ -1,5 +1,5 @@
 import { normalizeWorkspaceModel } from 'react-resizable-panels'
-import { maxPastSessions, type PastSession, type SessionPointer, type SessionSummary } from '../../../shared/agent'
+import type { PastSession, SessionPointer, SessionSummary } from '../../../shared/agent'
 import { tabsetsIn } from '../layout-tree'
 import type { TabData } from '../tabs'
 
@@ -30,7 +30,7 @@ export function withCtrl(data: string): string {
   return /^[a-zA-Z@[\\\]^_]$/.test(data) ? String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64) : data
 }
 
-/** The project's loaded sessions, then its recent past sessions that aren't among them. */
+/** The project's loaded sessions, then its past sessions that aren't among them. */
 export function listSessions(
   projectId: string,
   summaries: SessionSummary[],
@@ -44,7 +44,7 @@ export function listSessions(
   const loadedIds = new Set(loaded.map((summary) => summary.agentSessionId))
   return {
     loaded,
-    past: pastSessions.filter((session) => !loadedIds.has(session.agentSessionId)).slice(0, maxPastSessions),
+    past: pastSessions.filter((session) => !loadedIds.has(session.agentSessionId)),
   }
 }
 

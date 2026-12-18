@@ -1,6 +1,6 @@
 import { LoaderCircleIcon, MessageSquarePlusIcon, SquareTerminalIcon } from 'lucide-react'
 import { useState } from 'react'
-import { type AgentKind, agentKinds, type PastSession, type SessionPointer } from '../../../shared/agent'
+import { type AgentKind, agentKinds, maxPastSessions, type PastSession, type SessionPointer } from '../../../shared/agent'
 import { api, errorMessage } from '../api'
 import { relativeTime } from '../lib/time'
 
@@ -66,6 +66,26 @@ export function NewTerminalButton({ onClick }: { onClick: () => void }) {
       <SquareTerminalIcon className="text-muted-foreground size-4" />
       <span>New terminal</span>
     </button>
+  )
+}
+
+/** The most recent past sessions, and the rest on asking. */
+export function PastSessionList({ sessions, onOpen }: { sessions: PastSession[]; onOpen: (session: PastSession) => void }) {
+  const [showAll, setShowAll] = useState(false)
+  const shown = showAll ? sessions : sessions.slice(0, maxPastSessions)
+  return (
+    <>
+      {shown.map((session) => <PastSessionRow key={session.agentSessionId} session={session} onOpen={() => onOpen(session)} />)}
+      {shown.length < sessions.length && (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:bg-selected flex h-8 items-center rounded-sm px-2.5 text-left outline-none compact:h-11"
+        >
+          Show all {sessions.length} sessions
+        </button>
+      )}
+    </>
   )
 }
 

@@ -1,11 +1,11 @@
 import { FilePlusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParentTab, useParentWorkspace } from 'react-resizable-panels'
-import { type AgentKind, maxPastSessions, type PastSession } from '../../shared/agent'
+import type { AgentKind, PastSession } from '../../shared/agent'
 import { api } from './api'
 import { useFileActions } from './file-actions'
 import { useProject } from './project-context'
-import { NewSessionButtons, NewTerminalButton, PastSessionRow, startButton, useStartSession } from './session/StartSession'
+import { NewSessionButtons, NewTerminalButton, PastSessionList, startButton, useStartSession } from './session/StartSession'
 import { modifierLabel } from './shortcuts'
 import { createEmptyTab, createFileTab, createSessionTab, createTerminalTab, type Tab, type TabData } from './tabs'
 
@@ -30,7 +30,7 @@ export function NewTabPage({ tab }: { tab: Tab }) {
   useEffect(() => {
     let cancelled = false
     void api.listPastSessions(project.id).then((sessions) => {
-      if (!cancelled) setPastSessions(sessions.slice(0, maxPastSessions))
+      if (!cancelled) setPastSessions(sessions)
     })
     return () => {
       cancelled = true
@@ -73,9 +73,7 @@ export function NewTabPage({ tab }: { tab: Tab }) {
         {pastSessions && pastSessions.length > 0 && (
           <section className="flex flex-col gap-0.5">
             <h2 className="text-muted-foreground mb-1.5 px-2.5 text-xs font-medium">Recent sessions</h2>
-            {pastSessions.map((session) => (
-              <PastSessionRow key={session.agentSessionId} session={session} onOpen={() => replaceWith(createSessionTab(session, session.title))} />
-            ))}
+            <PastSessionList sessions={pastSessions} onOpen={(session) => replaceWith(createSessionTab(session, session.title))} />
           </section>
         )}
       </div>
