@@ -140,12 +140,20 @@ test('the escritoire command asks for a file to be opened, resolved from the she
   await attach()
   write('mkdir "sub dir" && cd "sub dir" && escritoire "a file.txt" && escritoire /abs/b.txt && escritoire; echo "status $?"\r')
   await vi.waitFor(() => expect(received()).toContain('status 1'))
-  expect(received()).toContain('Usage: escritoire <file>')
+  expect(received()).toContain('Usage: escritoire <file or folder>')
   expect(received()).toContain('escritoire run <command>')
   expect(opened).toEqual([
     { projectId: 'p', terminalId: 't', path: join(root, 'sub dir', 'a file.txt') },
     { projectId: 'p', terminalId: 't', path: '/abs/b.txt' },
   ])
+})
+
+test('esc is the escritoire command under a shorter name', async () => {
+  await attach()
+  write('esc a.txt && esc; echo "status $?"\r')
+  await vi.waitFor(() => expect(received()).toContain('status 1'))
+  expect(received()).toContain('Usage: esc <file or folder>')
+  expect(opened).toEqual([{ projectId: 'p', terminalId: 't', path: join(root, 'a.txt') }])
 })
 
 test('escritoire run sends the command as typed, quoted, from the shell\'s directory', async () => {

@@ -219,6 +219,19 @@ export class ProjectFiles {
     if (!(await this.createIfAbsent(projectId, path))) throw new Error(`${path} already exists`)
   }
 
+  /** Creates a directory, and any parents it needs. Never reuses an existing entry. */
+  async createDirectory(projectId: string, path: string): Promise<void> {
+    const directory = await this.resolveEntry(projectId, path)
+    const created = await mkdir(dirname(directory), { recursive: true })
+    try {
+      await mkdir(directory)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${path} already exists`)
+      throw error
+    }
+    this.structureChanged(projectId, [path, ...this.createdDirectories(directory, path, created)])
+  }
+
   /** Creates an empty file in the scratch directory, named for when it was made. */
   async createScratchFile(projectId: string, extension: string, now = new Date()): Promise<string> {
     if (!/^[\w+-]+(\.[\w+-]+)*$/.test(extension)) throw new Error(`Not a file extension: ${extension}`)

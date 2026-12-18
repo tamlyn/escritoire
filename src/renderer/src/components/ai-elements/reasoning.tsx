@@ -212,7 +212,7 @@ export const ReasoningContent = memo(
       )}
       {...props}
     >
-      <Streamdown plugins={streamdownPlugins} controls={{ table: false }}>{children}</Streamdown>
+      <Streamdown plugins={streamdownPlugins} controls={{ table: false }} tableMaxHeight={0}>{children}</Streamdown>
     </CollapsibleContent>
   )
 );

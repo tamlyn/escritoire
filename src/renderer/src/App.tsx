@@ -108,6 +108,12 @@ export function App() {
     }).catch((error: unknown) => console.error(error))
   }, [showProjects, leaveProject])
 
+  useEffect(() => subscribe('openFolder', ({ path }) => {
+    void leaveProject().then(async (left) => {
+      if (left) await api.openProject(path).then(setState, (error: unknown) => showProjects(`${path}/`, errorMessage(error)))
+    })
+  }), [leaveProject, showProjects])
+
   useCommand({ id: 'open-folder', title: 'Open folder', shortcut: openFolderShortcut, inDialogs: true, run: openFolder })
   useCommand({ id: 'switch-project', title: 'Switch project', shortcut: switchProjectShortcut, inDialogs: true, run: () => showProjects('') })
   useCommand({

@@ -46,6 +46,14 @@ export function FileTree({
     saveExpanded(project.id, next)
   }
 
+  /** Expands the directory and those it's in, as when it's created, so it can be seen. */
+  function reveal(path: string) {
+    const next = new Set(expanded)
+    for (let entry = path; entry; entry = parentPath(entry)) next.add(entry)
+    setExpanded(next)
+    saveExpanded(project.id, next)
+  }
+
   // Right-clicking below the files creates one at the root.
   return (
     <ContextMenu>
@@ -56,6 +64,7 @@ export function FileTree({
             depth={0}
             expanded={expanded}
             onToggle={toggle}
+            onReveal={reveal}
             onOpenFile={onOpenFile}
             onOpenDiff={onOpenDiff}
             drag={drag}
@@ -64,6 +73,7 @@ export function FileTree({
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
         <ContextMenuItem onSelect={menu.after(() => actions.newFile(''))}>New file…</ContextMenuItem>
+        <ContextMenuItem onSelect={menu.after(() => actions.newFolder('', reveal))}>New folder…</ContextMenuItem>
         {window.desktop?.openFolderInFinder && <ContextMenuItem onSelect={() => actions.openInFinder('')}>Open in Finder</ContextMenuItem>}
       </ContextMenuContent>
     </ContextMenu>
@@ -76,6 +86,7 @@ type DirectoryProps = {
   depth: number
   expanded: ReadonlySet<string>
   onToggle: (path: string) => void
+  onReveal: (path: string) => void
   onOpenFile: (path: string) => void
   onOpenDiff?: (request: GitDiffRequest) => void
 }
@@ -92,6 +103,7 @@ function Entry({
   depth,
   expanded,
   onToggle,
+  onReveal,
   onOpenFile,
   onOpenDiff,
   drag,
@@ -154,6 +166,11 @@ function Entry({
           >
             New file…
           </ContextMenuItem>
+          <ContextMenuItem
+            onSelect={menu.after(() => actions.newFolder(entry.isDirectory ? entry.path : parentPath(entry.path), onReveal))}
+          >
+            New folder…
+          </ContextMenuItem>
           {entry.isDirectory && window.desktop?.openFolderInFinder && (
             <ContextMenuItem onSelect={() => actions.openInFinder(entry.path)}>Open in Finder</ContextMenuItem>
           )}
@@ -169,6 +186,7 @@ function Entry({
           depth={depth + 1}
           expanded={expanded}
           onToggle={onToggle}
+          onReveal={onReveal}
           onOpenFile={onOpenFile}
           onOpenDiff={onOpenDiff}
           drag={drag}

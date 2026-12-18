@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -147,6 +147,16 @@ test('creates scratch and named files, and renames them', async () => {
   await expect(page.getByRole('tab', { name: 'todo.md' })).toBeVisible()
   expect(await readFile(join(project, 'notes', 'deep', 'todo.md'), 'utf8')).toBe('')
 
+  // A folder, shown expanded so it can be seen however deep it is.
+  await tree.getByRole('treeitem', { name: 'notes' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'New folder…' }).click()
+  await expect(input).toHaveValue('notes/')
+  await page.keyboard.type('drafts/old/')
+  await page.keyboard.press('Enter')
+  await expect(tree.getByRole('treeitem', { name: 'old' })).toBeVisible()
+  expect((await stat(join(project, 'notes', 'drafts', 'old'))).isDirectory()).toBe(true)
+  await tree.getByRole('treeitem', { name: 'notes' }).click()
+
   // Renaming selects the name, and its open tab follows it.
   await tree.getByRole('treeitem', { name: 'notes' }).click()
   await tree.getByRole('treeitem', { name: 'auth.md' }).click()
@@ -218,6 +228,9 @@ test('opens files from the switcher and copies their paths', async () => {
   await page.getByRole('tree').getByRole('treeitem', { name: 'README.md' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Copy absolute path' }).click()
   await expect.poll(readClipboard).toBe(join(project, 'README.md'))
+  await page.getByRole('tab', { name: 'routes.ts' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Copy relative path' }).click()
+  await expect.poll(readClipboard).toBe('src/server/routes.ts')
 
   await close()
   await rm(root, { recursive: true, force: true })

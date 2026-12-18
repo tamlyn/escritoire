@@ -110,6 +110,8 @@ export type Api = {
   writeFile(projectId: string, path: string, text: string, expected?: string): Promise<WriteResult>
   /** Creates an empty file and any directories it needs; fails if it exists. */
   createFile(projectId: string, path: string): Promise<void>
+  /** Creates a directory and any parents it needs; fails if it exists. */
+  createDirectory(projectId: string, path: string): Promise<void>
   /** Creates an empty file in `.scratch/`, named for the time, and returns its path. */
   createScratchFile(projectId: string, extension: string): Promise<string>
   /** Moves a file or directory, and the SQL connections of the files it moves; fails if the target exists. */
@@ -222,6 +224,7 @@ const apiMethodSet: Record<keyof Api, true> = {
   readFile: true,
   writeFile: true,
   createFile: true,
+  createDirectory: true,
   createScratchFile: true,
   renameFile: true,
   deleteFile: true,
@@ -277,6 +280,8 @@ export type Events = {
   screenOutput: ScreenOutput
   /** A program in a terminal, usually the `escritoire` command, asked for a file to be opened. `path` is absolute. */
   openFile: { projectId: string; path: string }
+  /** As `openFile`, for a folder, which opens as a project. `path` is absolute. */
+  openFolder: { path: string }
   /** A program in a terminal started a process, and its tab should be shown. */
   openProcess: ProcessInfo
   /** Every project's processes, whenever one changes. */
@@ -297,6 +302,7 @@ const eventNameSet: Record<keyof Events, true> = {
   filesChanged: true,
   screenOutput: true,
   openFile: true,
+  openFolder: true,
   openProcess: true,
   processesChanged: true,
   gitChanged: true,

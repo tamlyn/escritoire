@@ -15,6 +15,8 @@ import { createFileTab, type TabData } from './tabs'
 type FileActions = {
   /** Asks for a new file's path, starting in `directory`, then opens it with `open` or the provider's `openFile`. */
   newFile(directory: string, open?: (path: string) => void): void
+  /** Asks for a new folder's path, starting in `directory`. */
+  newFolder(directory: string, onCreated?: (path: string) => void): void
   openInFinder(path: string): void
   rename(entry: DirectoryEntry): void
   /** Moves the entry to the trash and closes its tabs. */
@@ -33,6 +35,7 @@ type Workspace = WorkspaceImperativeHandle<TabData>
 
 type Prompt =
   | { kind: 'new'; directory: string; open: (path: string) => void }
+  | { kind: 'folder'; directory: string; onCreated?: (path: string) => void }
   | { kind: 'rename'; entry: DirectoryEntry }
   | { kind: 'error'; title: string; message: string }
 
@@ -53,6 +56,7 @@ export function FileActionsProvider({
   const actions: FileActions = {
     newFile: (directory, open = openFile) =>
       setPrompt({ kind: 'new', directory, open }),
+    newFolder: (directory, onCreated) => setPrompt({ kind: 'folder', directory, onCreated }),
     openInFinder: (path) => {
       void window.desktop?.openFolderInFinder?.(project.id, path).catch((error: unknown) => {
         setPrompt({ kind: 'error', title: "Couldn't open Finder", message: errorMessage(error) })
@@ -86,6 +90,13 @@ export function FileActionsProvider({
     }
   }
 
+  async function createFolder(input: string, onCreated?: (path: string) => void) {
+    const path = folderPath(input)
+    if (!path) return
+    await api.createDirectory(project.id, path)
+    onCreated?.(path)
+  }
+
   async function rename(from: string, input: string) {
     const to = normalizePath(input)
     if (!to || to === from) return
@@ -115,6 +126,20 @@ export function FileActionsProvider({
               : `Creates ${target.path}`
           }}
           onSubmit={(input) => create(input, prompt.open)}
+          onClose={close}
+        />
+      )}
+      {prompt?.kind === 'folder' && (
+        <PathPrompt
+          title="New folder"
+          description="A path in the project."
+          initial={prompt.directory ? `${prompt.directory}/` : ''}
+          submitLabel="Create"
+          hint={(input) => {
+            const path = folderPath(input)
+            return path ? `Creates ${path}/` : ''
+          }}
+          onSubmit={(input) => createFolder(input, prompt.onCreated)}
           onClose={close}
         />
       )}
@@ -243,6 +268,11 @@ function PathPrompt(props: {
       </DialogContent>
     </Dialog>
   )
+}
+
+/** A folder may be typed with a trailing slash, which a file path can't have. */
+function folderPath(input: string): string | null {
+  return normalizePath(input.trim().replace(/\/+$/, ''))
 }
 
 /** The name without its extension, so typing replaces just that. */

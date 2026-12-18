@@ -89,6 +89,7 @@ export function createApi(client: Client, { clients, remote, push, projects, ses
     writeFile: (projectId, path, text, expected) =>
       files.writeFile(projectId, path, text, expected, (change) => clients.sendToOthers(client, 'filesChanged', change)),
     createFile: (projectId, path) => files.createFile(projectId, path),
+    createDirectory: (projectId, path) => files.createDirectory(projectId, path),
     createScratchFile: (projectId, extension) => files.createScratchFile(projectId, extension),
     renameFile: (projectId, from, to) => files.rename(projectId, from, to),
     deleteFile: (projectId, path) => files.delete(projectId, path),

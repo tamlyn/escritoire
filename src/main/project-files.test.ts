@@ -91,6 +91,15 @@ test('creates files and the directories they need, but never replaces one', asyn
   await expect(files.createFile('p', '../escaped.md')).rejects.toThrow('Outside the project')
 })
 
+test('creates directories and their parents, but never reuses one', async () => {
+  await files.createDirectory('p', 'src/new/empty')
+  expect((await stat(join(root, 'src', 'new', 'empty'))).isDirectory()).toBe(true)
+  expect(sent).toContainEqual({ projectId: 'p', paths: ['src/new/empty', 'src/new', 'src'] })
+
+  await expect(files.createDirectory('p', 'src/new')).rejects.toThrow('already exists')
+  await expect(files.createDirectory('p', '../escaped')).rejects.toThrow('Outside the project')
+})
+
 test('names scratch files for when they were made', async () => {
   const now = new Date(2026, 10, 5, 9, 7)
   expect(await files.createScratchFile('p', 'sql', now)).toBe('.scratch/2026-11-05-0907.sql')

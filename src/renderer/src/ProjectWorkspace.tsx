@@ -19,6 +19,8 @@ import {
   useWorkspaceRef,
 } from 'react-resizable-panels'
 import { api } from './api'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './components/ui/context-menu'
+import { CopyPathItems } from './CopyPathItems'
 import { saveEditors } from './file/open-editors'
 import { FileTree } from './FileTree'
 import { dropTab, newTabDragType, startNewTabDrag, tabPlacement } from './tab-drop'
@@ -324,9 +326,15 @@ function renderTab(tab: Tab, props: React.HTMLAttributes<HTMLElement>) {
 function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLElement> }) {
   const workspace = useParentWorkspace<TabData>()
   const project = useProject()
-  return (
+  const path = tab.data.kind === 'file' || tab.data.kind === 'diff' ? tab.data.path : null
+  const header = (
     <div
       {...props}
+      onMouseUp={(event) => {
+        props.onMouseUp?.(event)
+        // On Linux a middle click pastes the primary selection, into whichever editor the close focuses.
+        if (event.button === 1) event.preventDefault()
+      }}
       onAuxClick={(event) => {
         props.onAuxClick?.(event)
         if (event.button === 1 && workspace) void closeTab(workspace, project.id, tab.id, tab.data)
@@ -376,6 +384,15 @@ function TabHeader({ tab, props }: { tab: Tab; props: React.HTMLAttributes<HTMLE
         <XIcon className="size-3.5" />
       </TabCloseButton>
     </div>
+  )
+  if (path === null) return header
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{header}</ContextMenuTrigger>
+      <ContextMenuContent>
+        <CopyPathItems path={path} />
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 

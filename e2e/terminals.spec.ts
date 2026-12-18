@@ -124,6 +124,11 @@ test('opens a file from the escritoire command, resolved from a subdirectory wit
   await expect(page.getByRole('tab', { name: 'name with space.txt' })).toBeVisible()
   await expect(page.locator('.cm-content')).toContainText('found it')
 
+  await mkdir(join(root, 'other'))
+  await page.getByRole('tab', { name: 'Terminal' }).click()
+  await page.keyboard.type('esc ../../other\n')
+  await expect(page.locator('[aria-current="page"]')).toContainText('other')
+
   await close()
   await rm(root, { recursive: true, force: true })
 })

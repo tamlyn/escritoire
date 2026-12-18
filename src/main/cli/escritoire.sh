@@ -1,11 +1,14 @@
 #!/bin/sh
-# Asks the Escritoire terminal this runs in to open a file in its editor, or to
-# run a command under the IDE, with a private escape sequence that the
+# Asks the Escritoire terminal this runs in to open a file in its editor (or a
+# folder as a project), or to run a command under the IDE, with a private escape sequence that the
 # terminal's screen in main picks up. The token proves it came from a program
 # in this terminal rather than from text that was merely printed to it.
+# Installed as both `escritoire` and `esc`.
+name=${0##*/}
+
 usage() {
-  echo "Usage: escritoire <file>" >&2
-  echo "       escritoire run <command> [args...]" >&2
+  echo "Usage: $name <file or folder>" >&2
+  echo "       $name run <command> [args...]" >&2
   exit 1
 }
 
@@ -19,7 +22,7 @@ quote() {
 }
 
 if [ -z "$ESCRITOIRE_TERMINAL_TOKEN" ]; then
-  echo "escritoire only works in an Escritoire terminal." >&2
+  echo "$name only works in an Escritoire terminal." >&2
   exit 1
 fi
 
@@ -27,7 +30,7 @@ fi
 # quoting, since command substitution would silently drop trailing newlines.
 for arg in "$PWD" "$@"; do
   case $arg in
-    *[[:cntrl:]]*) echo "escritoire: the arguments and directory can't contain newlines or control characters." >&2; exit 1 ;;
+    *[[:cntrl:]]*) echo "$name: the arguments and directory can't contain newlines or control characters." >&2; exit 1 ;;
   esac
 done
 

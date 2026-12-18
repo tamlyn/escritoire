@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import icon from '../../build/icon.png?asset'
@@ -233,7 +234,13 @@ void app.whenReady().then(async () => {
     projectPath: (projectId) => projects.getProject(projectId).path,
     screens,
     binDir: await installCli(dataDir),
-    onOpenFile: (projectId, terminalId, path) => screens.userOf(terminalId)?.send('openFile', { projectId, path }),
+    onOpenFile: (projectId, terminalId, path) => {
+      void stat(path).then((stats) => stats.isDirectory(), () => false).then((isDirectory) => {
+        const client = screens.userOf(terminalId)
+        if (isDirectory) client?.send('openFolder', { path })
+        else client?.send('openFile', { projectId, path })
+      })
+    },
     onRunCommand: (projectId, terminalId, cwd, command) => {
       supervisor.start(projectId, { command, cwd }).then(
         ({ process }) => screens.userOf(terminalId)?.send('openProcess', process),

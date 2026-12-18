@@ -6,24 +6,23 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 
 ## Feature requests
 - support pasting images on mobile
-- tab title context menu: copy path
 - show actve subagents
-- don't put a max-height on tables in session output
-- escritoire CLI: use `esc` as an alias, open folders as new projects
-- terminal shortcut to start process in process manager
-- revert git changes right click menu in file tree, file tab title and file editor line
-- file tree context menu create folder
-- support "back" on mobile
+- add "revert git changes" right click menu in file tree, file tab title and file editor line
+- support hardware "back" on mobile
 - show answers to the question tool in the session
+- allow running shell commands in an agent session with !
+- access to older sessions
+- add a "show this file in the file tree" option (context menu?)
 
 ## Bugs
 - Can't open a past Codex session that was the result of a /clear
-- On Linux, when i middle click a tab to close it, it pastes into the tab that receives focus
+- On Linux, when i middle click a tab to close it, it pastes into the tab that receives focus (the tab now cancels the middle button's mouseup; check on Linux)
 - file tree and git status sometimes goes out of sync - how do i refresh?
 
 ## Ideas
 - Show open file tabs on Mobile (or was there a reason this was not straightforward?)
 - Maybe add auto compaction on cache expiry?
+- terminal shortcut to start process in process manager
 
 ## Architecture and project windows
 
