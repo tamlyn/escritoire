@@ -16,6 +16,7 @@ import { TabErrorBoundary } from '../TabErrorBoundary'
 import { createTerminalTab } from '../tabs'
 import type { WorkspaceProps } from '../workspace'
 import { PhoneTerminal } from './PhoneTerminal'
+import { useSystemBack } from './system-back'
 import {
   forgetStartedTerminal,
   listSessions,
@@ -49,6 +50,8 @@ export function PhoneWorkspace({ project, pendingSession, onPendingSessionShown,
       setView(next)
     }, () => {})
   }, [project.id, view])
+
+  useSystemBack(view !== null, () => show(view?.kind === 'file' ? view.from : null))
 
   useImperativeHandle(ref, () => ({
     openFile: (path) => show({ kind: 'file', path, from: view?.kind === 'session' || view?.kind === 'files' ? view : null }),

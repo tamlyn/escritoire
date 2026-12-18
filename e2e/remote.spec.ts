@@ -166,6 +166,16 @@ test('a phone drives a session from its own layout', async () => {
   await expect(phone.getByRole('treeitem', { name: 'notes.txt' })).toBeVisible()
   await phone.getByRole('button', { name: 'Back' }).click()
 
+  // The system's Back, as Android's button, goes back the same way.
+  await phone.getByRole('button', { name: 'Files' }).click()
+  await phone.getByRole('treeitem', { name: 'notes.txt' }).click()
+  await expect(phone.getByText('some notes')).toBeVisible()
+  await phone.goBack()
+  await expect(phone.getByRole('treeitem', { name: 'notes.txt' })).toBeVisible()
+  await phone.goBack()
+  await expect(phone.getByRole('button', { name: 'Files' })).toBeVisible()
+  await expect(phone.getByRole('button', { name: 'Back' })).toHaveCount(0)
+
   // A terminal the phone starts, with the keys a phone's keyboard lacks, which keeps running until closed.
   await phone.getByRole('button', { name: 'New terminal' }).click()
   await expect(phone.getByRole('button', { name: 'Ctrl' })).toBeVisible()
