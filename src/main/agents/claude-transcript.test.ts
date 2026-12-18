@@ -102,6 +102,35 @@ describe('ClaudeTranscript', () => {
     expect(items).toEqual([{ kind: 'plan', id: 'toolu_1', text: '# Plan\n\n1. Do it', path: '/plans/p.md' }])
   })
 
+  it('shows a question with its answer', () => {
+    const answer = 'User has answered your questions: "Which colour?"="Blue".'
+    const items = fold([
+      assistant('msg_1', [
+        {
+          type: 'tool_use',
+          id: 'toolu_1',
+          name: 'AskUserQuestion',
+          input: { questions: [{ header: 'Colour', question: 'Which colour?', multiSelect: false, options: [] }] },
+        },
+      ]),
+      {
+        type: 'user',
+        uuid: 'u1',
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: answer }] },
+        parent_tool_use_id: null,
+      },
+    ])
+    expect(items).toEqual([
+      {
+        kind: 'toolCall',
+        id: 'toolu_1',
+        status: 'completed',
+        title: 'Asked: Colour',
+        view: { type: 'question', questions: [{ header: 'Colour', question: 'Which colour?' }], output: answer },
+      },
+    ])
+  })
+
   it('shows an interruption as a notice rather than a user message', () => {
     const items = fold([
       {

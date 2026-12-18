@@ -157,6 +157,7 @@ function currentActivity(items: Item[]): string {
 function summarise(items: Item[]): string {
   let thought = false
   let commands = 0
+  let questions = 0
   const files = new Set<string>()
   const tools = new Map<string, number>()
   for (const item of items) {
@@ -165,6 +166,7 @@ function summarise(items: Item[]): string {
     const { view } = item
     if (view.type === 'command') commands++
     else if (view.type === 'fileChange') view.changes.forEach((change) => files.add(change.path))
+    else if (view.type === 'question') questions += view.questions.length
     else {
       // MCP tools arrive as mcp__server__tool.
       const name = view.name.split('__').at(-1)!
@@ -175,6 +177,7 @@ function summarise(items: Item[]): string {
     thought && 'thought',
     commands && `ran ${plural(commands, 'command')}`,
     files.size && `edited ${plural(files.size, 'file')}`,
+    questions && `asked ${plural(questions, 'question')}`,
     ...[...tools].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)),
   ].filter(Boolean) as string[]
   const text = parts.join(', ')
@@ -409,7 +412,8 @@ function ItemView({
       )
     case 'toolCall':
       return (
-        <Tool>
+        // The user answered it, so the answers stay in view like their messages.
+        <Tool defaultOpen={item.view.type === 'question'}>
           <ToolHeader title={item.title} status={item.status} />
           <ToolContent>
             <ToolBody view={item.view} failed={item.status === 'failed'} />
@@ -462,6 +466,17 @@ export function ToolBody({ view, failed = false }: { view: ToolView; failed?: bo
           ))}
           <ToolOutput output={view.output} isError={failed} />
         </>
+      )
+    case 'question':
+      // The agent's account of the answers repeats each question with its answer.
+      return view.output ? (
+        <p className={cn('text-sm whitespace-pre-wrap', failed && 'text-destructive')}>{view.output}</p>
+      ) : (
+        view.questions.map((q, index) => (
+          <p key={index} className="text-muted-foreground text-sm">
+            {q.question}
+          </p>
+        ))
       )
     case 'generic':
       return (

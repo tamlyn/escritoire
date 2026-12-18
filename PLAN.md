@@ -9,7 +9,6 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 - show actve subagents
 - add "revert git changes" right click menu in file tree, file tab title and file editor line
 - support hardware "back" on mobile
-- show answers to the question tool in the session
 - allow running shell commands in an agent session with !
 - access to older sessions
 - add a "show this file in the file tree" option (context menu?)

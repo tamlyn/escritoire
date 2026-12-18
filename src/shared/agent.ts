@@ -47,6 +47,8 @@ export type ToolView =
   | { type: 'command'; command: string; output: string }
   | { type: 'fileChange'; changes: { path: string; diff: string }[]; output?: string }
   | { type: 'generic'; name: string; input: unknown; output?: string }
+  /** `output` is the agent's own account of the answers, which is all a reloaded session has. */
+  | { type: 'question'; questions: { header: string; question: string }[]; output?: string }
 
 export type PendingRequest =
   | {

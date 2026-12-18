@@ -14,7 +14,7 @@ A session is a **transcript of items**, a list of **pending requests** and a **s
 
 ## Model rules
 
-- **Tool calls are generic with a view.** The adapter chooses the view: Claude's `Bash` and Codex's `commandExecution` become `command`; Claude's `Edit`/`Write` and Codex's `fileChange` become `fileChange`; everything else, including MCP tools, is `generic`. Add views when a generic rendering is missed.
+- **Tool calls are generic with a view.** The adapter chooses the view: Claude's `Bash` and Codex's `commandExecution` become `command`; Claude's `Edit`/`Write` and Codex's `fileChange` become `fileChange`; Claude's `AskUserQuestion` becomes `question`; everything else, including MCP tools, is `generic`. Add views when a generic rendering is missed.
 - **Nothing disappears.** Content blocks an adapter doesn't recognise become `unknown` items showing the raw payload. (The SDK's many telemetry messages, such as rate-limit events, are ignored rather than shown.)
 - **`parentId`** nests subagent work under the tool call that started it.
 - **Permission options come from the adapter**, because the agents offer different choices (Codex has `acceptForSession`; Claude has permission-update suggestions). The UI renders whatever it is given.

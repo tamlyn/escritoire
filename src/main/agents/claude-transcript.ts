@@ -166,7 +166,7 @@ export class ClaudeTranscript {
       case 'task_started': {
         const call = this.toolCalls.get(message.tool_use_id as string)
         if (!call) return []
-        this.taskTools.set(message.task_id as string, call.view.type === 'generic' ? call.view.name : 'Bash')
+        this.taskTools.set(message.task_id as string, call.view.type === 'generic' ? call.view.name : call.view.type === 'question' ? 'AskUserQuestion' : 'Bash')
         // The task usually joins the background set before it is reported started.
         return this.tasks.some((task) => task.id === message.task_id) ? [this.tasksChanged()] : []
       }
@@ -416,6 +416,7 @@ function withResult(call: ToolCall, isError: boolean, output: string): ToolCall 
   switch (call.view.type) {
     case 'command':
     case 'generic':
+    case 'question':
       return { ...call, status, view: { ...call.view, output } }
     case 'fileChange':
       // A successful edit's result only restates the change.
@@ -462,12 +463,26 @@ export function toolView(name: string, input: Record<string, unknown>, cwd: stri
         type: 'fileChange',
         changes: [{ path: displayPath(input.file_path, cwd), diff: prefixLines(input.content, '+') }],
       }
+    case 'AskUserQuestion':
+      return { type: 'question', questions: questionsOf(input) }
     default:
       return { type: 'generic', name, input }
   }
 }
 
+function questionsOf(input: Record<string, unknown>): { header: string; question: string }[] {
+  if (!Array.isArray(input.questions)) return []
+  return (input.questions as { header?: unknown; question?: unknown }[]).map((q) => ({
+    header: String(q.header ?? ''),
+    question: String(q.question ?? ''),
+  }))
+}
+
 function toolTitle(name: string, input: Record<string, unknown>, cwd: string): string {
+  if (name === 'AskUserQuestion') {
+    const headers = questionsOf(input).map((q) => q.header).filter(Boolean)
+    return headers.length ? `Asked: ${headers.join(', ')}` : 'Asked a question'
+  }
   const detail =
     name === 'Bash'
       ? (input.description ?? input.command)
