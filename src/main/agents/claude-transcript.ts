@@ -55,6 +55,8 @@ export class ClaudeTranscript {
   /** The tool that started each task, which names it better than its type: a monitor is a shell task. */
   private readonly taskTools = new Map<string, string>()
   private readonly runningForks = new Set<string>()
+  /** The session a reset left, until the first message from the session it moved to. */
+  private resetFrom: string | undefined
 
   constructor(
     private readonly cwd: string,
@@ -62,6 +64,11 @@ export class ClaudeTranscript {
   ) {}
 
   map(message: Message | SDKMessage): AgentEvent[] {
+    const sessionId = (message as Message).session_id
+    if (this.resetFrom !== undefined && typeof sessionId === 'string' && sessionId !== this.resetFrom) {
+      this.resetFrom = undefined
+      return [{ type: 'conversationReset', agentSessionId: sessionId }, ...this.map(message)]
+    }
     const parent = (message as Message).parent_tool_use_id as string | null | undefined
     const agentId = (message as Message).agent_id
     if (parent?.startsWith(forkedCommandPrefix) && typeof agentId === 'string') {
@@ -128,8 +135,11 @@ export class ClaudeTranscript {
       case 'result':
         return this.mapResult(message as Message)
       case 'conversation_reset':
+        // Its `new_conversation_id` isn't the new session's id, which Claude Code
+        // saves the transcript under and only gives on the messages that follow.
         this.usage = undefined
-        return [{ type: 'conversationReset', agentSessionId: (message as Message).new_conversation_id as string }]
+        this.resetFrom = (message as Message).session_id as string
+        return []
       case 'prompt_suggestion':
         return [{ type: 'suggestionChanged', suggestion: (message as Message).suggestion as string }]
       default:

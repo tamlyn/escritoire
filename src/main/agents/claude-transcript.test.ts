@@ -429,4 +429,15 @@ describe('ClaudeTranscript', () => {
     const next = applyEvent(foldView([suggestion]), { type: 'statusChanged', status: 'working' })
     expect(next.suggestion).toBeUndefined()
   })
+
+  it('moves to the session Claude Code continues in after a reset, not the conversation id it reports', () => {
+    const transcript = new ClaudeTranscript(cwd)
+    const events = [
+      { type: 'conversation_reset', session_id: 'old', new_conversation_id: 'conversation', trigger: 'clear' },
+      { type: 'system', subtype: 'background_tasks_changed', session_id: 'old', tasks: [] },
+      { type: 'system', subtype: 'init', session_id: 'new' },
+      { type: 'result', subtype: 'success', session_id: 'new' },
+    ].flatMap((m) => transcript.map(m as never))
+    expect(events.filter((e) => e.type === 'conversationReset')).toEqual([{ type: 'conversationReset', agentSessionId: 'new' }])
+  })
 })
