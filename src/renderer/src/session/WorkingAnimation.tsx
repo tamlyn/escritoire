@@ -5,7 +5,14 @@ const tau = Math.PI * 2
 
 type Draw = (ctx: CanvasRenderingContext2D, t: number) => void
 
-/** The transcript's live marker: a Lissajous trace on weekdays, orbiting dots at the weekend. */
+/** Orbiting dots at the weekend; on weekdays a Lissajous trace on even dates, counter-rotating circles on odd ones. */
+function pickDraw(date: Date): Draw {
+  const weekday = date.getDay()
+  if (weekday === 0 || weekday === 6) return orbit
+  return trace(date.getDate() % 2 === 0 ? lissajous : counterRotating)
+}
+
+/** The transcript's live marker. */
 export function WorkingAnimation() {
   const ref = useRef<HTMLCanvasElement>(null)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -14,8 +21,7 @@ export function WorkingAnimation() {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    const weekday = new Date().getDay()
-    const draw = weekday === 0 || weekday === 6 ? orbit : lissajous
+    const draw = pickDraw(new Date())
     let color = ''
     const readColor = () => { color = getComputedStyle(canvas).color }
     const colorScheme = matchMedia('(prefers-color-scheme: dark)')
@@ -51,18 +57,40 @@ export function WorkingAnimation() {
   return <canvas ref={ref} role="img" aria-label="Working" className="text-primary size-3.5" />
 }
 
+type Figure = (u: number) => readonly [x: number, y: number]
+
+// Frequencies vary only through bounded phase terms: sin(f(u)·u) would speed up without
+// limit as the absolute time grows.
+
 /**
- * A 3:2 figure whose phase drifts, so it slowly turns like an oscilloscope trace.
- * A drift alone brings the same figure back every few seconds, so a slow wobble at
- * an unrelated rate varies how it turns.
+ * A Lissajous figure whose two frequencies wander ±30% at unrelated rates, so the ratio
+ * crosses 1: sideways figures, upright ones, and a circle or diagonal line where they meet.
  */
-const lissajous: Draw = (ctx, t) => {
+const lissajous: Figure = (u) => [Math.sin(4 * u + 22 * Math.sin(0.053 * u)), Math.sin(4 * u + 30 * Math.sin(0.037 * u + 2))]
+
+/**
+ * Two circles spinning opposite ways, added: all of one is a circle, equal parts a line
+ * swinging back and forth. Their slightly different speeds turn the line from side to
+ * side to up and down.
+ */
+const counterRotating: Figure = (u) => {
+  const mix = (Math.PI / 8) * (1 - Math.cos(0.13 * u + 0.6 * Math.sin(0.047 * u)))
+  const a = Math.cos(mix)
+  const b = Math.sin(mix)
+  const total = a + b
+  return [(a * Math.cos(4 * u) + b * Math.cos(4.37 * u)) / total, (a * Math.sin(4 * u) - b * Math.sin(4.37 * u)) / total]
+}
+
+/** A figure drawn as a comet: its last couple of seconds, fading towards the tail. */
+const trace = (figure: Figure): Draw => (ctx, t) => {
   const center = size / 2
   const radius = size * 0.4
   const segments = 60
   const span = 2.2
-  const at = (u: number) =>
-    [center + radius * Math.sin(4.8 * u + u * 0.35), center + radius * Math.sin(3.2 * u + 1.3 * Math.sin(0.11 * u))] as const
+  const at = (u: number) => {
+    const [x, y] = figure(u)
+    return [center + radius * x, center + radius * y] as const
+  }
   ctx.lineWidth = 1.1
   ctx.lineCap = 'round'
   let previous = at(t - span)
