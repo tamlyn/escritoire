@@ -87,11 +87,17 @@ function startFileList(projectId: string): FileList {
   const unsubscribe = subscribe('filesChanged', (event) => {
     if (event.projectId === projectId) timer ??= setTimeout(refresh, fileListRefreshMs)
   })
+  const stopRefresh = onRefreshProjectFiles((id) => {
+    if (id !== projectId) return
+    clearTimeout(timer)
+    refresh()
+  })
   const list: FileList = {
     files: null,
     listeners: new Set(),
     stop: () => {
       unsubscribe()
+      stopRefresh()
       clearTimeout(timer)
     },
   }
