@@ -41,6 +41,8 @@ export function planItem(id: string, input: Record<string, unknown>): Item {
 export class ClaudeTranscript {
   private readonly blockCounts = new Map<string, number>()
   private readonly toolCalls = new Map<string, ToolCall>()
+  /** Each tool call's tool, which its view doesn't always keep. */
+  private readonly toolNames = new Map<string, string>()
   private streamMessageId: string | undefined
   private usageModel: string | undefined
   /**
@@ -96,6 +98,7 @@ export class ClaudeTranscript {
       view: { type: 'generic', name: 'Skill', input: { skill } },
     }
     this.toolCalls.set(agentId, item)
+    this.toolNames.set(agentId, 'Skill')
     this.runningForks.add(agentId)
     return [upsert(item)]
   }
@@ -174,9 +177,9 @@ export class ClaudeTranscript {
         return [this.tasksChanged()]
       }
       case 'task_started': {
-        const call = this.toolCalls.get(message.tool_use_id as string)
-        if (!call) return []
-        this.taskTools.set(message.task_id as string, call.view.type === 'generic' ? call.view.name : call.view.type === 'question' ? 'AskUserQuestion' : 'Bash')
+        const tool = this.toolNames.get(message.tool_use_id as string)
+        if (!tool) return []
+        this.taskTools.set(message.task_id as string, tool)
         // The task usually joins the background set before it is reported started.
         return this.tasks.some((task) => task.id === message.task_id) ? [this.tasksChanged()] : []
       }
@@ -315,6 +318,7 @@ export class ClaudeTranscript {
             view: toolView(name, input, this.cwd),
           }
           this.toolCalls.set(item.id, item)
+          this.toolNames.set(item.id, name)
           return [upsert(item)]
         }
         default:
