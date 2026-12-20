@@ -6,8 +6,8 @@ Each link opens a task brief with its scope and a way to check the outcome. Inve
 
 ## Feature requests
 - support pasting images on mobile
-- show actve subagents
-- allow running shell commands in an agent session with !
+- show actve foreground subagents, broken out from the tool call
+- allow running shell commands in an agent session with ! - same as in CC TUI
 
 ## Bugs
 - Can't open a past Codex session that was the result of a /clear
