@@ -18,7 +18,8 @@ process.stdin.resume()
 `)
     process.env.ESCRITOIRE_CLAUDE_CODE_PATH = path
 
-    await expect(probe(dir, (query) => query.supportedModels(), 500)).rejects.toThrow("Claude Code didn't answer")
+    // Long enough for the fake to start and write its pid while the whole suite is loading the machine.
+    await expect(probe(dir, (query) => query.supportedModels(), 2000)).rejects.toThrow("Claude Code didn't answer")
     const pid = Number(await readFile(pidFile, 'utf8'))
     await expect.poll(() => isRunning(pid)).toBe(false)
   })
