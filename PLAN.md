@@ -2,7 +2,7 @@
 
 The sequence covers everyday session and editor work before changes that affect several clients. Numbers give a suggested order. Independent tasks can move forward whenever the relevant area is being worked on.
 
-Each link opens a task brief with its scope and a way to check the outcome. Investigations can finish with a documented finding. Discuss substantial architecture choices before implementation. When a feature ships, move its requirements to [HISTORY.md](HISTORY.md) and update this index.
+Each link opens a task brief with its scope and a way to check the outcome. Investigations can finish with a documented finding. Discuss substantial architecture choices before implementation. What's been decided, including what Escritoire won't do, is in [SPEC.md](SPEC.md). When a feature ships, record its decisions there and remove it from here.
 
 ## Feature requests
 - support pasting images on mobile
@@ -42,7 +42,7 @@ Deferred until there is a concrete need. Remote access is for the personal machi
 
 ## Updating without losing work
 
-Deferred. Decide how installation works before implementing the idle restart in decision 13. Consider preserving live shells only if restoring their directory and scrollback proves insufficient.
+Deferred. Decide how installation works before implementing the idle restart that [the spec](SPEC.md#updates-restart-the-app-when-agents-are-idle) decided on. Consider preserving live shells only if restoring their directory and scrollback proves insufficient.
 
 - [29. Decide how running installations notice an update](docs/plans/29-update-detection.md)
 - [30. Restart for an update without losing an agent turn](docs/plans/30-update-restart.md)
@@ -57,22 +57,3 @@ Unscheduled ideas and investigations. Each starts from a concrete workflow or ob
 - [34. Investigate reliable idle terminal detection](docs/plans/34-terminal-reaping.md)
 - [35. Explore the need for a container tab](docs/plans/35-container-tab.md)
 - [36. Consider Docker Compose in the supervisor](docs/plans/36-compose.md)
-
-
-## Non-functional requirements
-
-- **Lighter than JetBrains on memory and CPU**, especially with many projects and sessions open.
-- **Calm, uncluttered layout.** The user explicitly dislikes VS Code's busy layout. Fewer always-visible elements, not more.
-- **Robust to agent and process failures:** a crashed agent or process should not take down the IDE or other sessions.
-- **Forward compatible:** new Claude Code features should be easy to surface; avoid designs that hard-code today's feature set.
-- **Easy to iterate:** the user will develop this with Claude Code, so favour a codebase and tech stack that agents work well in.
-
-## Non-goals (for now)
-
-- Language intelligence: autocomplete, refactoring, go-to-definition, linting UI.
-- Debuggers.
-- An extension or plugin system.
-- Agents other than Claude and Codex. The design should allow adding them later.
-- Multi-user collaboration. Remote access is for the same single user on their own devices.
-- Distribution and packaging for other users.
-- Process start order, readiness checks and auto-restart. All need per-process configuration, which the supervisor deliberately lacks.

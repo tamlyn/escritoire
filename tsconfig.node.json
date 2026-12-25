@@ -12,5 +12,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["*.config.ts", "e2e/**/*", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"]
+  "include": ["*.config.ts", "e2e/**/*", "scripts/**/*.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"]
 }

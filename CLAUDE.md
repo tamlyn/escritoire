@@ -1,13 +1,27 @@
 # Escritoire
 
-Agentic IDE built with Electron. `HISTORY.md` holds the decisions, tech stack and requirements of what's built; `PLAN.md` holds what's still to build and in what order. When a feature is built, move its requirements from the plan to the history.
+Agentic IDE built with Electron. `SPEC.md` holds what's been decided, `PLAN.md` what's still to build and in what order, and `docs/implementation-notes.md` how the built features work.
+
+## Spec
+
+`SPEC.md` records what the user has decided, why, and what was turned down. Anything not in it is a default that an earlier agent may have picked, so the code already doing something isn't evidence that the user wants it.
+
+- **Before changing behaviour or architecture,** read the sections of `SPEC.md` for that area. If the request, or your way of doing it, contradicts an entry, stop and say which one, what its reason was, and what you suggest. Do the same if an entry no longer fits. Don't work around it or change it silently. The user's decision wins, and the entry changes in the same commit as the code.
+- **Before changing or removing a test,** search `SPEC.md` for its title. If an entry names it, the test holds a decision: change it only along with the entry. Other tests can change freely.
+- **When the work is done,** check the diff against the spec, in a fresh context if the change is large and you can. Then record what was decided:
+  - What the user asked for goes straight in, as raised by `user`.
+  - What you chose is only proposed. End your summary with the few choices they'd care about if they changed, usually none and at most three, each with the alternative you turned down. Add one, as raised by `agent`, once they agree. No answer means it's still open, not agreed or refused: ask again before the work is merged.
+- Bug fixes, cosmetic tweaks and implementation details aren't decisions. `SPEC.md` says how to write an entry.
+- When a planned feature ships, remove it from `PLAN.md`.
+
+Not wanted, for now: code intelligence, debuggers, plugins, agents other than Claude and Codex, collaboration between users, packaging for others, per-process configuration. Reasons are in `SPEC.md`.
 
 ## Commands
 
 - `pnpm dev`: run with hot reload
 - `pnpm typecheck`
 - `pnpm release`: create a local `vYYYY.M.D` tag at HEAD using today's local date; does not push.
-- `pnpm test`: Vitest unit tests (`src/**/*.test.ts`)
+- `pnpm test`: Vitest unit tests (`src/**/*.test.ts`), and a check that `SPEC.md` is well formed and names tests that exist (`scripts/spec.test.ts`)
 - `pnpm test:e2e`: builds, then drives the real app with Playwright (`e2e/`). Use `launchApp()` from `e2e/app.ts`, which isolates the user data directory and Claude Code's configuration, and runs the app hidden so tests don't take focus (`e2e/background.cjs`). Agent turns are driven by a scripted Codex (`e2e/fake-codex.mjs`, used through `e2e/agent.ts`). The remote access tests also drive Chromium and WebKit, so after Playwright updates run `npx playwright install chromium webkit`.
 - `pnpm screenshots`: regenerates the README and social media images in `docs/screenshots/` from scenes in `e2e/screenshots/`, with a demo project and sessions played by a scripted Claude Code (`e2e/fake-claude.mjs`, through `e2e/claude.ts`) and by the fake Codex's scripted turns (`ScriptedTurn` in `e2e/agent.ts`). The fake speaks the Agent SDK's undocumented stream-json and control protocol, so an SDK upgrade may need it updating. Not part of `pnpm test:e2e`. Needs `ffmpeg` for the GIFs. Run a single scene with `-g`, e.g. `pnpm screenshots -g mobile`.
 - `pnpm dist`: packages the app for this machine into `dist/`. The RHEL 8 build comes from GitHub Actions (`.github/workflows/build.yml`), built in an EL8 container; push a `vYYYY.M.D` tag (no leading zeros) to publish a release. CI sets the app version from the tag.

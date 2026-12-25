@@ -1,6 +1,6 @@
 # 24. Support several windows, each project in one window
 
-Treat each window as its own client. Each project belongs to one window, though a window may have several. Review decision 7 and update HISTORY.md when the feature ships.
+Treat each window as its own client. Each project belongs to one window, though a window may have several. Update [the spec's entry on projects and windows](../../SPEC.md#one-window-holds-several-projects-and-shows-one-at-a-time) when the feature ships.
 
 ## Completion check
 
@@ -16,4 +16,4 @@ Back burner until you want it: it's a feature, and nothing yet asks for it. Most
 - **Routing desktop-only events to one window.** `focusSession` goes to every desktop client (`clients.ts`), so a notification click would switch every window to that project. It should go to the window showing the project, or else the focused one. Desktop attention (`desktop-attention.ts`) is attached to one window.
 - **One writer per layout.** The layout is saved per project, and `ProjectWorkspace` closes sessions and terminals whose tabs vanish. Two windows on one project would overwrite each other's layout and close each other's items.
 
-**Decided:** a window may have several projects open, but each project belongs to one window. Choosing a project that belongs to another window focuses that window. Each project's layout then has one writer, which removes the dependency on 23 and the brief's check of "shared session visibility when both windows show the same project". Decision 7 becomes "several projects per window, one in view at a time, and each project in one window".
+**Decided:** a window may have several projects open, but each project belongs to one window. Choosing a project that belongs to another window focuses that window. Each project's layout then has one writer, which removes the dependency on 23 and the brief's check of "shared session visibility when both windows show the same project". The spec's entry becomes "several projects per window, one in view at a time, and each project in one window".

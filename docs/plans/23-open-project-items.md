@@ -58,7 +58,7 @@ Events: openItemsChanged: { projectId: string; items: OpenItem[] }
 
 ### Desktop layout
 
-- **Closing a tab closes the item,** with no check on whether another client shows it. That is what happens today and what HISTORY already says of the phone's close ("closes it as closing its tab would"). The alternative, "close only if no other client shows it", makes what a close does depend on invisible state elsewhere, and leaves a session running with no way to see why. HISTORY asks for calm, explicit behaviour, and a close that always means the same is both. The phone's view leaves when the item goes, as it does for sessions now.
+- **Closing a tab closes the item,** with no check on whether another client shows it. That is what happens today and what [the spec](../../SPEC.md#closing-a-session-means-the-same-on-every-client) already says of sessions. The alternative, "close only if no other client shows it", makes what a close does depend on invisible state elsewhere, and leaves a session running with no way to see why. The spec asks for calm, explicit behaviour, and a close that always means the same is both. The phone's view leaves when the item goes, as it does for sessions now.
 - **The desktop never adds tabs for items it didn't open.** A tab appearing unprompted would rewrite the user's layout. Phone-started items show in the projects menu and on the phone, as sessions do now.
 - **Stale tabs are reconciled once, after the layout loads and the items arrive.** A session or terminal tab with no item is closed, using the workspace's `closeTab`. This covers an item closed elsewhere while the desktop was offline. Without it the tab would reopen the item silently, since opening is idempotent.
 
@@ -85,7 +85,7 @@ Phone-only sessions from before the upgrade can't be recovered. A missing tab is
 3. Terminals: `createTerminal`, attach refused for unknown ids, and the desktop's new-terminal uses it (it now waits a round trip for the id). Closing removes the item.
 4. The phone lists items, leaves a view whose item closes, and drops localStorage and `terminalsIn`.
 5. The desktop reconciles stale tabs on load.
-6. Move the requirements from PLAN.md to HISTORY.md.
+6. Record the decisions in SPEC.md and remove this from PLAN.md.
 
 **Tests** map to the completion check:
 
